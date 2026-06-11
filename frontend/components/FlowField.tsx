@@ -39,12 +39,29 @@ const FlowField: React.FC<FlowFieldProps> = ({ config }) => {
     }, [config]);
 
     useEffect(() => {
+        if (!canvasRef.current) return;
+        // Blur is a CSS-level effect applied to the whole canvas element.
+        // Bloom is handled inside the render loop via ctx.filter + screen blend.
+        canvasRef.current.style.filter =
+            config.postProcess === 'blur' && config.postProcessStrength > 0
+                ? `blur(${config.postProcessStrength}px)`
+                : 'none';
+    }, [config.postProcess, config.postProcessStrength]);
+
+    useEffect(() => {
         const canvas = canvasRef.current;
         if (!canvas) return;
 
-        // alpha:false → fully opaque canvas; no transparency compositing against the page
+        // Main canvas: alpha:false (always opaque). Cleared to solid black each frame.
         const ctx = canvas.getContext('2d', { alpha: false });
         if (!ctx) return;
+
+        // Trail canvas: alpha:true, 1x DPR. Particles draw here; trails fade via
+        // destination-out (alpha decay toward 0). Composited onto main canvas each frame.
+        // Trails stored as colored + alpha — they decay to transparent, never towards grey.
+        const trailCanvas = document.createElement('canvas');
+        const trailCtx = trailCanvas.getContext('2d', { alpha: true });
+        if (!trailCtx) return;
 
         let animationFrameId: number;
 
@@ -56,18 +73,23 @@ const FlowField: React.FC<FlowFieldProps> = ({ config }) => {
         const ages      = new Float32Array(PARTICLE_COUNT);
         const lifespans = new Float32Array(PARTICLE_COUNT);
 
-        let width        = window.innerWidth;
-        let height       = window.innerHeight;
-        let time         = 0;
-        let fieldOffsetX = 0;
-        let fieldOffsetY = 0;
+        let width            = window.innerWidth;
+        let height           = window.innerHeight;
+        let time             = 0;
+        let fieldOffsetX     = 0;
+        let fieldOffsetY     = 0;
+        let hueSliderOffset  = 0;
 
         const resetParticle = (i: number) => {
             positions[i * 2]     = Math.random() * width;
             positions[i * 2 + 1] = Math.random() * height;
             ages[i]      = 0;
             lifespans[i] = configRef.current.baseLifespan + Math.random() * 200;
-            hues[i]      = 200 + Math.random() * 60;
+            // slider mode: store a random offset within the spread so particles
+            // are distributed across the band; the band itself shifts each frame.
+            hues[i] = configRef.current.colorMode === 'slider'
+                ? Math.random() * configRef.current.hueSpread
+                : configRef.current.hueStart + Math.random() * (configRef.current.hueEnd - configRef.current.hueStart);
         };
 
         const initParticles = () => {
@@ -85,15 +107,17 @@ const FlowField: React.FC<FlowFieldProps> = ({ config }) => {
 
             canvas.width  = width  * dpr;
             canvas.height = height * dpr;
-            // setTransform resets any prior scale — avoids compounding on repeated resizes
             ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
             canvas.style.width  = `${width}px`;
             canvas.style.height = `${height}px`;
 
-            // Seed canvas with the exact background colour so the first fade
-            // fill starts from the right baseline
-            ctx.fillStyle = '#050505';
+            ctx.fillStyle = '#000000';
             ctx.fillRect(0, 0, width, height);
+
+            // Trail canvas at 1x DPR — trails are soft by nature, upscaling is imperceptible.
+            // Resizing clears the trail canvas (all pixels become transparent α=0), which is correct.
+            trailCanvas.width  = width;
+            trailCanvas.height = height;
 
             initParticles();
         };
@@ -106,25 +130,27 @@ const FlowField: React.FC<FlowFieldProps> = ({ config }) => {
 
             const cfg = configRef.current;
 
-            // Fade existing trails towards the background colour.
-            //
-            // source-over with rgba(background, trailOpacity) blends every pixel as:
-            //   new = rgb(5,5,5) × trailOpacity + old × (1 − trailOpacity)
-            // This converges to exactly #050505 regardless of opacity setting.
-            //
-            // The previous destination-out approach used exponential alpha decay
-            // (alpha → alpha × (1−t) each frame), which only asymptotically approaches
-            // zero and left residual colored alpha that composited to a grey tint,
-            // especially visible at low trailOpacity values.
-            ctx.globalAlpha = 1;
-            ctx.fillStyle   = `rgba(5, 5, 5, ${cfg.trailOpacity})`;
-            ctx.fillRect(0, 0, width, height);
+            // ── Fade existing trails ──────────────────────────────────────────
+            // destination-out reduces trail alpha each frame:
+            //   α_out = α_dst × (1 − trailOpacity)
+            // Trails decay to fully transparent — not towards any grey target.
+            // The single-canvas source-over fill approach suffered an 8-bit integer
+            // rounding trap: (1−t)×N rounds back to N for all N ≤ 0.5/t, leaving
+            // permanent residuals. destination-out has no such trap: alpha converges
+            // to 0 because the formula has no non-zero floor.
+            trailCtx.globalCompositeOperation = 'destination-out';
+            trailCtx.globalAlpha = cfg.trailOpacity;
+            trailCtx.fillStyle   = 'rgba(0,0,0,1)';
+            trailCtx.fillRect(0, 0, width, height);
+            trailCtx.globalCompositeOperation = 'source-over';
 
-            ctx.lineWidth = 1.5;
+            // ── Draw new particle segments onto trail canvas ──────────────────
+            trailCtx.lineWidth = 1.5;
 
-            time += 1;
-            fieldOffsetX = (fieldOffsetX + cfg.driftX) % FIELD_PERIOD;
-            fieldOffsetY = (fieldOffsetY + cfg.driftY) % FIELD_PERIOD;
+            time            += 1;
+            hueSliderOffset  = (hueSliderOffset + cfg.hueSliderSpeed) % 360;
+            // fieldOffsetX = (fieldOffsetX + cfg.driftX) % FIELD_PERIOD;
+            // fieldOffsetY = (fieldOffsetY + cfg.driftY) % FIELD_PERIOD;
 
             // Change 3: two trig calls per frame instead of 2500
             const sinT = Math.sin(time * 0.005);
@@ -153,15 +179,24 @@ const FlowField: React.FC<FlowFieldProps> = ({ config }) => {
                 const sinIdx    = (lifeRatio * SIN_TABLE_SIZE) | 0;
                 const opacity   = sinTable[sinIdx < SIN_TABLE_SIZE ? sinIdx : SIN_TABLE_SIZE - 1] * 0.8;
 
-                ctx.beginPath();
-                ctx.moveTo(x, y);
-                ctx.lineTo(x + vx * 2.5, y + vy * 2.5);
+                trailCtx.beginPath();
+                trailCtx.moveTo(x, y);
+                trailCtx.lineTo(x + vx * 2.5, y + vy * 2.5);
 
                 // Change 3: sin(T + i) = sinT·cosI[i] + cosT·sinI[i]
-                const dynamicHue = hues[i] + (sinT * cosI[i] + cosT * sinI[i]) * 15;
-                ctx.globalAlpha  = opacity;
-                ctx.strokeStyle  = hueColors[((Math.round(dynamicHue) % 360) + 360) % 360];
-                ctx.stroke();
+                // random:   fixed birth hue + animated shimmer (±15°)
+                // lifetime: interpolates hueStart→hueEnd over the particle's life + small shimmer
+                // slider:   particle's stored offset + a global offset that advances every frame,
+                //           making the entire colour band slide continuously around the hue wheel
+                const shimmer = sinT * cosI[i] + cosT * sinI[i];
+                const hue = cfg.colorMode === 'lifetime'
+                    ? cfg.hueStart + lifeRatio * (cfg.hueEnd - cfg.hueStart) + shimmer * 5
+                    : cfg.colorMode === 'slider'
+                        ? hueSliderOffset + hues[i]
+                        : hues[i] + shimmer * 15;
+                trailCtx.globalAlpha  = opacity;
+                trailCtx.strokeStyle  = hueColors[((Math.round(hue) % 360) + 360) % 360];
+                trailCtx.stroke();
 
                 let newX = x + vx;
                 let newY = y + vy;
@@ -171,6 +206,27 @@ const FlowField: React.FC<FlowFieldProps> = ({ config }) => {
                 if (newY > height) newY = 0;
                 positions[i * 2]     = newX;
                 positions[i * 2 + 1] = newY;
+            }
+
+            // ── Composite onto main canvas ────────────────────────────────────
+            ctx.globalAlpha = 1;
+            ctx.globalCompositeOperation = 'source-over';
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(0, 0, width, height);
+            ctx.drawImage(trailCanvas, 0, 0, width, height);
+
+            // Bloom: draw the trail canvas a second time with a blur filter and
+            // screen blending so bright trail edges glow without clipping to white.
+            // Blur radius and intensity both scale with postProcessStrength (0–20).
+            if (cfg.postProcess === 'bloom' && cfg.postProcessStrength > 0) {
+                const s = cfg.postProcessStrength;
+                ctx.filter = `blur(${(s * 0.6 + 1.5).toFixed(1)}px)`;
+                ctx.globalCompositeOperation = 'screen';
+                ctx.globalAlpha = 0.15 + s * 0.025;
+                ctx.drawImage(trailCanvas, 0, 0, width, height);
+                ctx.filter = 'none';
+                ctx.globalCompositeOperation = 'source-over';
+                ctx.globalAlpha = 1;
             }
 
             animationFrameId = requestAnimationFrame(render);

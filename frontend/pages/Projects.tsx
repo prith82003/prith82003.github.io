@@ -1,4 +1,5 @@
 import React from 'react';
+import './Projects.css';
 
 const projects = [
     {
@@ -33,35 +34,30 @@ const projects = [
 
 const Projects: React.FC = () => {
     return (
-        <div className="max-w-7xl mx-auto w-full p-6 md:p-12 mt-24 animate-fade-in">
-            <div className="mb-12">
-                <h1 className="text-4xl md:text-5xl font-bold text-white mb-4">Selected Projects</h1>
-                <p className="text-white/60 text-lg max-w-2xl">
+        <div className="projects-page">
+            <div className="projects-header">
+                <h1 className="projects-heading">Selected Projects</h1>
+                <p className="projects-subtitle">
                     A collection of my recent work focusing on performance, interactivity, and cutting-edge web technologies.
                 </p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+            <div className="projects-grid">
                 {projects.map((project) => (
-                    <div 
-                        key={project.id} 
-                        className="group relative bg-black/40 backdrop-blur-md border border-white/10 rounded-2xl overflow-hidden hover:border-white/30 transition-all duration-500"
-                    >
-                        <div className="aspect-video overflow-hidden">
-                            <img 
-                                src={project.image} 
-                                alt={project.title} 
-                                className="w-full h-full object-cover transform group-hover:scale-105 transition-transform duration-700"
+                    <div key={project.id} className="project-card">
+                        <div className="project-card-image-wrapper">
+                            <img
+                                src={project.image}
+                                alt={project.title}
+                                className="project-card-image"
                             />
                         </div>
-                        <div className="p-6">
-                            <h3 className="text-2xl font-semibold text-white mb-2">{project.title}</h3>
-                            <p className="text-white/60 mb-6 line-clamp-2">{project.description}</p>
-                            <div className="flex flex-wrap gap-2">
+                        <div className="project-card-body">
+                            <h3 className="project-card-title">{project.title}</h3>
+                            <p className="project-card-description">{project.description}</p>
+                            <div className="project-card-tags">
                                 {project.tags.map(tag => (
-                                    <span key={tag} className="px-3 py-1 text-xs font-medium text-blue-300 bg-blue-500/10 border border-blue-500/20 rounded-full">
-                                        {tag}
-                                    </span>
+                                    <span key={tag} className="project-tag">{tag}</span>
                                 ))}
                             </div>
                         </div>

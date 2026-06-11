@@ -1,0 +1,139 @@
+/* ── Fade-in Animation ───────────────────────────────────────────────────── */
+
+@keyframes fade-in {
+    from { opacity: 0; transform: translateY(1rem); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+
+/* ── Page Layout ─────────────────────────────────────────────────────────── */
+
+.projects-page {
+    max-width: 80rem;
+    margin-left: auto;
+    margin-right: auto;
+    width: 100%;
+    padding: 1.5rem;
+    margin-top: 6rem;
+    animation: fade-in 0.5s ease-out;
+}
+
+@media (min-width: 768px) {
+    .projects-page {
+        padding: 3rem;
+    }
+}
+
+/* ── Page Header ─────────────────────────────────────────────────────────── */
+
+.projects-header {
+    margin-bottom: 3rem;
+}
+
+.projects-heading {
+    font-size: 2.25rem;
+    font-weight: 700;
+    color: #ffffff;
+    margin-bottom: 1rem;
+}
+
+@media (min-width: 768px) {
+    .projects-heading {
+        font-size: 3rem;
+    }
+}
+
+.projects-subtitle {
+    color: rgba(255, 255, 255, 0.6);
+    font-size: 1.125rem;
+    max-width: 42rem;
+}
+
+/* ── Projects Grid ───────────────────────────────────────────────────────── */
+
+.projects-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 2rem;
+}
+
+@media (min-width: 768px) {
+    .projects-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+/* ── Project Card ────────────────────────────────────────────────────────── */
+
+.project-card {
+    position: relative;
+    background-color: rgba(0, 0, 0, 0.4);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 1rem;
+    overflow: hidden;
+    transition: border-color 0.5s;
+}
+
+.project-card:hover {
+    border-color: rgba(255, 255, 255, 0.3);
+}
+
+/* ── Card Image ──────────────────────────────────────────────────────────── */
+
+.project-card-image-wrapper {
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+}
+
+.project-card-image {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transform: scale(1);
+    transition: transform 0.7s;
+}
+
+.project-card:hover .project-card-image {
+    transform: scale(1.05);
+}
+
+/* ── Card Content ────────────────────────────────────────────────────────── */
+
+.project-card-body {
+    padding: 1.5rem;
+}
+
+.project-card-title {
+    font-size: 1.5rem;
+    font-weight: 600;
+    color: #ffffff;
+    margin-bottom: 0.5rem;
+}
+
+.project-card-description {
+    color: rgba(255, 255, 255, 0.6);
+    margin-bottom: 1.5rem;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+/* ── Tags ────────────────────────────────────────────────────────────────── */
+
+.project-card-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.project-tag {
+    padding: 0.25rem 0.75rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: #93c5fd;
+    background-color: rgba(59, 130, 246, 0.1);
+    border: 1px solid rgba(59, 130, 246, 0.2);
+    border-radius: 9999px;
+}

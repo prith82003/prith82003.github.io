@@ -6,7 +6,7 @@ import Home from './pages/Home.tsx';
 import Projects from './pages/Projects.tsx';
 import About from './pages/About.tsx';
 import WorkHistory from './pages/WorkHistory.tsx';
-import { FlowConfig } from './types.ts';
+import { FlowConfig, PostProcessEffect, ColorMode } from './types.ts';
 
 const App: React.FC = () => {
     // Lift state up so the flow field configuration persists across route changes
@@ -17,10 +17,25 @@ const App: React.FC = () => {
         baseLifespan: 50,
         driftX: 0,
         driftY: 0,
+        postProcess: 'none',
+        postProcessStrength: 8,
+        colorMode: 'random',
+        hueStart: 200,
+        hueEnd: 260,
+        hueSpread: 60,
+        hueSliderSpeed: 0.1,
     });
 
     const handleConfigChange = (key: keyof FlowConfig, value: number) => {
         setConfig(prev => ({ ...prev, [key]: value }));
+    };
+
+    const handlePostProcessChange = (effect: PostProcessEffect) => {
+        setConfig(prev => ({ ...prev, postProcess: effect }));
+    };
+
+    const handleColorModeChange = (mode: ColorMode) => {
+        setConfig(prev => ({ ...prev, colorMode: mode }));
     };
 
     return (
@@ -37,7 +52,7 @@ const App: React.FC = () => {
                     <Routes>
                         <Route 
                             path="/" 
-                            element={<Home config={config} onConfigChange={handleConfigChange} />} 
+                            element={<Home config={config} onConfigChange={handleConfigChange} onPostProcessChange={handlePostProcessChange} onColorModeChange={handleColorModeChange} />}
                         />
                         <Route path="/projects" element={<Projects />} />
                         <Route path="/about" element={<About />} />

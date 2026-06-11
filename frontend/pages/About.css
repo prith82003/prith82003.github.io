@@ -1,0 +1,151 @@
+/* ── Fade-in Animation ───────────────────────────────────────────────────── */
+
+@keyframes fade-in {
+    from { opacity: 0; transform: translateY(1rem); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+
+/* ── Page Layout ─────────────────────────────────────────────────────────── */
+
+.about-page {
+    max-width: 64rem;
+    margin-left: auto;
+    margin-right: auto;
+    width: 100%;
+    padding: 1.5rem;
+    margin-top: 6rem;
+    animation: fade-in 0.5s ease-out;
+}
+
+@media (min-width: 768px) {
+    .about-page {
+        padding: 3rem;
+    }
+}
+
+/* ── Main Panel ──────────────────────────────────────────────────────────── */
+
+.about-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 3rem;
+    align-items: center;
+    background-color: rgba(0, 0, 0, 0.4);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 1rem;
+    padding: 1.5rem;
+}
+
+@media (min-width: 768px) {
+    .about-panel {
+        flex-direction: row;
+        align-items: flex-start;
+        padding: 2.5rem;
+    }
+}
+
+/* ── Profile Image ───────────────────────────────────────────────────────── */
+
+.about-profile-section {
+    width: 100%;
+    flex-shrink: 0;
+}
+
+@media (min-width: 768px) {
+    .about-profile-section {
+        width: 33.333%;
+    }
+}
+
+.about-profile-frame {
+    position: relative;
+    aspect-ratio: 1 / 1;
+    border-radius: 1.5rem;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+}
+
+.about-profile-overlay {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to top right, rgba(59, 130, 246, 0.2), rgba(168, 85, 247, 0.2));
+    mix-blend-mode: overlay;
+    z-index: 10;
+}
+
+.about-profile-image {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    filter: grayscale(100%);
+    transition: filter 0.7s;
+}
+
+.about-profile-image:hover {
+    filter: grayscale(0%);
+}
+
+/* ── Bio Content ─────────────────────────────────────────────────────────── */
+
+.about-bio-section {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+    font-size: 1.125rem;
+    color: rgba(255, 255, 255, 0.7);
+    line-height: 1.625;
+}
+
+@media (min-width: 768px) {
+    .about-bio-section {
+        width: 66.667%;
+    }
+}
+
+.about-heading {
+    font-size: 2.25rem;
+    font-weight: 700;
+    color: #ffffff;
+    margin-bottom: 2rem;
+    line-height: 1.2;
+}
+
+@media (min-width: 768px) {
+    .about-heading {
+        font-size: 3rem;
+    }
+}
+
+/* ── Technology Tags ─────────────────────────────────────────────────────── */
+
+.about-tech-divider {
+    padding-top: 2rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    margin-top: 2rem;
+}
+
+.about-tech-heading {
+    font-size: 1.25rem;
+    font-weight: 600;
+    color: #ffffff;
+    margin-bottom: 1rem;
+}
+
+.about-tech-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+}
+
+.about-tech-tag {
+    padding: 0.5rem 1rem;
+    background-color: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 0.5rem;
+    font-size: 0.875rem;
+    color: rgba(255, 255, 255, 0.9);
+}
