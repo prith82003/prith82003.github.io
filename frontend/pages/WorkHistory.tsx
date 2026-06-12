@@ -1,4 +1,5 @@
 import React from 'react';
+import { usePanelRegistration } from '../PanelMaskContext.tsx';
 import './WorkHistory.css';
 
 const jobs = [
@@ -25,28 +26,33 @@ const jobs = [
     }
 ];
 
+type Job = typeof jobs[0];
+
+const JobCard: React.FC<{ job: Job }> = ({ job }) => {
+    const cardRef = usePanelRegistration();
+    return (
+        <div className="work-item">
+            <div className="work-dot" />
+            <div ref={cardRef} className="work-card">
+                <div className="work-card-header">
+                    <div>
+                        <h3 className="work-role">{job.role}</h3>
+                        <h4 className="work-company">{job.company}</h4>
+                    </div>
+                    <span className="work-period-badge">{job.period}</span>
+                </div>
+                <p className="work-description">{job.description}</p>
+            </div>
+        </div>
+    );
+};
+
 const WorkHistory: React.FC = () => {
     return (
         <div className="work-page">
             <h1 className="work-heading">Work History</h1>
-
             <div className="work-timeline">
-                {jobs.map(job => (
-                    <div key={job.id} className="work-item">
-                        <div className="work-dot"></div>
-
-                        <div className="work-card">
-                            <div className="work-card-header">
-                                <div>
-                                    <h3 className="work-role">{job.role}</h3>
-                                    <h4 className="work-company">{job.company}</h4>
-                                </div>
-                                <span className="work-period-badge">{job.period}</span>
-                            </div>
-                            <p className="work-description">{job.description}</p>
-                        </div>
-                    </div>
-                ))}
+                {jobs.map(job => <JobCard key={job.id} job={job} />)}
             </div>
         </div>
     );

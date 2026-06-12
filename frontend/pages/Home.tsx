@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { FlowConfig, PostProcessEffect, ColorMode } from '../types.ts';
+import { usePanelRegistration } from '../PanelMaskContext.tsx';
 import './Home.css';
 
 interface HomeProps {
@@ -31,6 +32,7 @@ const SlidersIcon = () => (
 );
 
 const Home: React.FC<HomeProps> = ({ config, onConfigChange, onPostProcessChange, onColorModeChange, onToggleChange }) => {
+    const heroPanelRef = usePanelRegistration();
     const [isOpen, setIsOpen] = useState(false);
     const [position, setPosition] = useState(() => ({
         x: window.innerWidth - 320 - 24,
@@ -74,7 +76,7 @@ const Home: React.FC<HomeProps> = ({ config, onConfigChange, onPostProcessChange
     return (
         <div className="home-page">
             {/* Hero */}
-            <div className="home-hero-panel">
+            <div ref={heroPanelRef} className="home-hero-panel">
                 <h1 className="home-hero-title">
                     Creative <br/>
                     <span className="home-hero-gradient">Developer</span>
@@ -350,6 +352,46 @@ const Home: React.FC<HomeProps> = ({ config, onConfigChange, onPostProcessChange
                                                 </button>
                                             ))}
                                         </div>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* ── Background Reveal ─────────────────────── */}
+                        <div>
+                            <div className="config-section-label">Background Reveal</div>
+                            <div className="config-segment config-segment--spaced">
+                                <button
+                                    onMouseDown={e => e.stopPropagation()}
+                                    onClick={() => onToggleChange('backgroundReveal')}
+                                    className={`config-segment-btn${config.backgroundReveal ? ' config-segment-btn--active' : ''}`}
+                                >
+                                    reveal
+                                </button>
+                            </div>
+                            {config.backgroundReveal && (
+                                <div className="config-slider-group">
+                                    <div>
+                                        <div className="config-slider-label-row">
+                                            <label>Background Blur</label>
+                                            <span>{config.bgBlur.toFixed(0)} px</span>
+                                        </div>
+                                        <input type="range" min="0" max="100" step="1"
+                                            value={config.bgBlur}
+                                            onChange={e => onConfigChange('bgBlur', parseFloat(e.target.value))}
+                                            className="config-slider-input"
+                                        />
+                                    </div>
+                                    <div>
+                                        <div className="config-slider-label-row">
+                                            <label>Background Dim</label>
+                                            <span>{(config.bgDim * 100).toFixed(0)}%</span>
+                                        </div>
+                                        <input type="range" min="0.01" max="1" step="0.01"
+                                            value={config.bgDim}
+                                            onChange={e => onConfigChange('bgDim', parseFloat(e.target.value))}
+                                            className="config-slider-input"
+                                        />
                                     </div>
                                 </div>
                             )}

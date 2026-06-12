@@ -1,10 +1,12 @@
 import React from 'react';
+import { usePanelRegistration } from '../PanelMaskContext.tsx';
 import './About.css';
 
 const About: React.FC = () => {
+    const panelRef = usePanelRegistration();
     return (
         <div className="about-page">
-            <div className="about-panel">
+            <div ref={panelRef} className="about-panel">
 
                 {/* Profile Image */}
                 <div className="about-profile-section">

@@ -1,5 +1,6 @@
 import React, { useRef, useEffect } from 'react';
 import { FlowConfig } from '../types.ts';
+import { usePanelMask } from '../PanelMaskContext.tsx';
 
 interface FlowFieldProps {
     config: FlowConfig;
@@ -28,11 +29,15 @@ for (let k = 0; k < PARTICLE_COUNT; k++) {
 // 360 pre-built hsl strings — no template literals in the hot path
 const hueColors = Array.from({ length: 360 }, (_, h) => `hsl(${h}, 80%, 60%)`);
 
+// Border-radius of all glass panels (1rem at default font size).
+const PANEL_RADIUS = 16;
+
 // ── Component ─────────────────────────────────────────────────────────────────
 
 const FlowField: React.FC<FlowFieldProps> = ({ config }) => {
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const configRef = useRef<FlowConfig>(config);
+    const { panelElementsRef } = usePanelMask();
 
     useEffect(() => {
         configRef.current = config;
@@ -248,8 +253,50 @@ const FlowField: React.FC<FlowFieldProps> = ({ config }) => {
             // ── Composite onto main canvas ────────────────────────────────────
             ctx.globalAlpha = 1;
             ctx.globalCompositeOperation = 'source-over';
-            ctx.fillStyle = '#000000';
+            ctx.fillStyle = '#050505';
             ctx.fillRect(0, 0, width, height);
+
+            // Background reveal: draw a blurred + dimmed version of the flow field
+            // across the entire canvas so the field bleeds through the dark background.
+            if (cfg.backgroundReveal) {
+                if (cfg.bgBlur > 0) ctx.filter = `blur(${cfg.bgBlur}px)`;
+                ctx.globalAlpha = cfg.bgDim;
+                ctx.drawImage(trailCanvas, 0, 0, width, height);
+                ctx.filter = 'none';
+                ctx.globalAlpha = 1;
+            }
+
+            // Bail out if no panels are registered yet — canvas stays solid #050505.
+            // This prevents unblurred particles flashing during the brief gap between
+            // route mount and panel useEffect registration.
+            const panels = panelElementsRef.current;
+            if (panels.size === 0) {
+                animationFrameId = requestAnimationFrame(render);
+                return;
+            }
+
+            // Read getBoundingClientRect() fresh every frame directly from the DOM
+            // elements — always pixel-accurate regardless of layout shifts or scroll.
+            const rects = Array.from(panels).map(el => el.getBoundingClientRect());
+            ctx.save();
+            ctx.beginPath();
+            for (const r of rects) {
+                const rad = Math.min(PANEL_RADIUS, r.width / 2, r.height / 2);
+                ctx.moveTo(r.left + rad, r.top);
+                ctx.arcTo(r.left + r.width, r.top,            r.left + r.width, r.top + r.height, rad);
+                ctx.arcTo(r.left + r.width, r.top + r.height, r.left,           r.top + r.height, rad);
+                ctx.arcTo(r.left,           r.top + r.height, r.left,           r.top,            rad);
+                ctx.arcTo(r.left,           r.top,            r.left + r.width, r.top,            rad);
+                ctx.closePath();
+            }
+            ctx.clip();
+
+            // Inside the panel clip, reset to solid dark so the blurred background
+            // reveal doesn't bleed through — panels get the clear unblurred field.
+            if (cfg.backgroundReveal) {
+                ctx.fillStyle = '#050505';
+                ctx.fillRect(0, 0, width, height);
+            }
 
             // blur-before: blurs the trail source so primary effects operate on soft trails.
             if (cfg.blur && cfg.blurBefore && cfg.blurStrength > 0) {
@@ -334,6 +381,8 @@ const FlowField: React.FC<FlowFieldProps> = ({ config }) => {
                 ctx.fillStyle = scanlinePattern;
                 ctx.fillRect(0, 0, width, height);
             }
+
+            ctx.restore();
 
             animationFrameId = requestAnimationFrame(render);
         };

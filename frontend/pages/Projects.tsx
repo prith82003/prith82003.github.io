@@ -1,4 +1,5 @@
 import React from 'react';
+import { usePanelRegistration } from '../PanelMaskContext.tsx';
 import './Projects.css';
 
 const projects = [
@@ -32,6 +33,32 @@ const projects = [
     }
 ];
 
+type Project = typeof projects[0];
+
+const ProjectCard: React.FC<{ project: Project }> = ({ project }) => {
+    const cardRef = usePanelRegistration();
+    return (
+        <div ref={cardRef} className="project-card">
+            <div className="project-card-image-wrapper">
+                <img
+                    src={project.image}
+                    alt={project.title}
+                    className="project-card-image"
+                />
+            </div>
+            <div className="project-card-body">
+                <h3 className="project-card-title">{project.title}</h3>
+                <p className="project-card-description">{project.description}</p>
+                <div className="project-card-tags">
+                    {project.tags.map(tag => (
+                        <span key={tag} className="project-tag">{tag}</span>
+                    ))}
+                </div>
+            </div>
+        </div>
+    );
+};
+
 const Projects: React.FC = () => {
     return (
         <div className="projects-page">
@@ -41,28 +68,8 @@ const Projects: React.FC = () => {
                     A collection of my recent work focusing on performance, interactivity, and cutting-edge web technologies.
                 </p>
             </div>
-
             <div className="projects-grid">
-                {projects.map((project) => (
-                    <div key={project.id} className="project-card">
-                        <div className="project-card-image-wrapper">
-                            <img
-                                src={project.image}
-                                alt={project.title}
-                                className="project-card-image"
-                            />
-                        </div>
-                        <div className="project-card-body">
-                            <h3 className="project-card-title">{project.title}</h3>
-                            <p className="project-card-description">{project.description}</p>
-                            <div className="project-card-tags">
-                                {project.tags.map(tag => (
-                                    <span key={tag} className="project-tag">{tag}</span>
-                                ))}
-                            </div>
-                        </div>
-                    </div>
-                ))}
+                {projects.map(project => <ProjectCard key={project.id} project={project} />)}
             </div>
         </div>
     );

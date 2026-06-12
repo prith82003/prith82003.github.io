@@ -35,10 +35,13 @@ gcloud auth application-default login
 │   └── .env.local                # GCP credentials & server config (not committed)
 └── frontend/
     ├── package.json              # React + TypeScript + Vite
+    ├── tsconfig.json             # TS config: moduleResolution bundler, allowImportingTsExtensions, noEmit
+    ├── vite-env.d.ts             # Vite client types + declare module '*.css'
     ├── index.html                # HTML entry — Tailwind CDN, Inter font, dark theme
     ├── index.tsx                 # React 18 createRoot mount
-    ├── App.tsx                   # Root component: routing + lifted FlowConfig state
+    ├── App.tsx                   # Root component: routing + lifted FlowConfig state + PanelMaskProvider
     ├── types.ts                  # FlowConfig TypeScript interface
+    ├── PanelMaskContext.tsx      # Panel masking context, provider, and hooks
     ├── vite.config.ts            # Vite config: dev proxy, path alias @
     ├── vertex-ai-proxy-interceptor.js  # Intercepts fetch/WebSocket to Vertex AI
     ├── metadata.json             # Project name/description metadata
@@ -48,9 +51,13 @@ gcloud auth application-default login
     │   └── ParticleBackground.tsx  # Alternate particle system (unused, kept for reference)
     └── pages/
         ├── Home.tsx              # Hero + real-time config control panel
+        ├── Home.css              # Semantic CSS for Home page
         ├── Projects.tsx          # Project showcase grid (4 demo projects)
+        ├── Projects.css          # Semantic CSS for Projects page
         ├── About.tsx             # Bio, profile image, tech stack
-        └── WorkHistory.tsx       # Vertical timeline of past roles
+        ├── About.css             # Semantic CSS for About page
+        ├── WorkHistory.tsx       # Vertical timeline of past roles
+        └── WorkHistory.css       # Semantic CSS for WorkHistory page
 ```
 
 ---
@@ -123,8 +130,54 @@ Both canvases are composited on the visible element. This keeps background a tru
 | `baseLifespan` | 50 | 10–400 | Base particle lifetime (frames) |
 | `driftX` | 0 | -5–5 | Horizontal field pan speed |
 | `driftY` | 0 | -5–5 | Vertical field pan speed |
+| `postProcess` | `'none'` | none/bloom/neon/chromatic/godRays | Post-processing effect applied inside panels |
+| `postProcessStrength` | 8 | 0–20 | Intensity of the active post-process effect |
+| `colorMode` | `'random'` | random/lifetime/slider | How particle hue is assigned |
+| `hueStart` | 200 | 0–359 | Start of hue range (or birth hue in lifetime mode) |
+| `hueEnd` | 260 | 0–359 | End of hue range (or death hue in lifetime mode) |
+| `hueSpread` | 60 | 1–360 | Width of the sliding hue band (slider mode only) |
+| `hueSliderSpeed` | 0.1 | 0.01–2 | Degrees per frame the hue band advances (slider mode) |
+| `vignette` | false | toggle | Radial gradient darkens edges |
+| `scanlines` | false | toggle | 1×2 repeating CRT scanline overlay |
+| `blur` | false | toggle | Soft-blur effect applied to the trail canvas |
+| `blurStrength` | 8 | 0.5–20 | Blur radius in px |
+| `blurBefore` | true | toggle | Apply blur before (true) or after (false) post-process |
+| `speedTrails` | false | toggle | Multi-step ghost trail behind each particle |
+| `speedTrailSteps` | 3 | 2–8 | Number of ghost copies per particle |
+| `backgroundReveal` | false | toggle | Show blurred/dimmed field in the background outside panels |
+| `bgBlur` | 20 | 0–100 | Blur radius (px) of the background reveal pass |
+| `bgDim` | 0.12 | 0.01–1.0 | Opacity (globalAlpha) of the background reveal pass |
 
 The `FlowField` component stores `config` in a `useRef` so animation frame callbacks always read the latest values without causing re-renders.
+
+### Post-Processing Effects
+
+All effects operate inside panel clip regions only. They composite the trail canvas additional times using screen blend mode:
+
+- **bloom** — single blurred screen pass; glow without white clipping.
+- **neon** — two screen passes: tight bright inner glow + wide soft outer halo.
+- **chromatic** — two hue-rotated screen passes offset in opposite X directions; warm fringe left, cool fringe right.
+- **godRays** — 8 screen-blended copies scaled outward from screen centre; simulates light shaft scatter.
+
+### Panel Masking System
+
+The flow field canvas is global and full-screen, but particles are only visible through the glassmorphism panels. Implementation:
+
+- **`PanelMaskContext.tsx`** — React context + provider. Tracks a `Set<HTMLElement>` of registered panel elements. Exposes `panelElementsRef` (raw elements) and `registerPanel(el)` (returns cleanup fn). Also runs `ResizeObserver` on each panel for size-change updates.
+- **`usePanelRegistration()`** — hook that returns a `ref`. Attach to any glassmorphism panel div; the hook registers/unregisters the element automatically on mount/unmount.
+- **FlowField render loop** — reads `getBoundingClientRect()` directly from panel elements every frame (always pixel-accurate; no stale cache). Builds a rounded-rect clip path (`arcTo`, `PANEL_RADIUS = 16`) and clips particle drawing to those regions. Canvas outside panels stays solid `#050505`.
+- **"No panels" guard** — if `panels.size === 0`, the render loop returns after filling the canvas solid, preventing unblurred particles flashing during the brief gap between route change and panel registration.
+- **Background reveal** — when enabled, an additional full-screen blurred+dimmed `drawImage(trailCanvas)` pass runs before the panel clip. Inside the clip, canvas resets to `#050505` first so panels always see the full-fidelity unblurred field.
+
+Registered panels per page:
+- **Home** — hero panel (single `usePanelRegistration` in `Home.tsx`)
+- **About** — about panel (single `usePanelRegistration` in `About.tsx`)
+- **WorkHistory** — each `JobCard` sub-component calls `usePanelRegistration` (required: hooks cannot be called inside `.map()`)
+- **Projects** — each `ProjectCard` sub-component calls `usePanelRegistration`
+
+### CSS Architecture
+
+All page styling lives in per-page `.css` files (`Home.css`, `About.css`, `WorkHistory.css`, `Projects.css`) with semantic class names. Tailwind utility classes are used only for layout primitives in JSX where a dedicated CSS class would be overkill. Important constraint: **`@apply` does not work with Tailwind CDN** — all CSS files must use real CSS properties, not Tailwind directives. Responsive breakpoints use `@media (min-width: 768px)`.
 
 ---
 
@@ -242,11 +295,14 @@ In production, a real reverse proxy (nginx, Cloudflare, etc.) would need to do t
 
 ## Known Gotchas
 
-- **Tailwind via CDN** — there is no PostCSS build step. Dynamic class names are fully supported, but purging unused styles does not happen. For production optimisation, consider migrating to the Tailwind CLI or PostCSS plugin.
+- **Tailwind via CDN** — there is no PostCSS build step. Dynamic class names are fully supported, but purging unused styles does not happen. `@apply` is NOT supported — write real CSS properties in `.css` files. For production optimisation, consider migrating to the Tailwind CLI or PostCSS plugin.
 - **HashRouter** — URLs are hash-based (`/#/projects`). If deploying to a server that needs real URLs, swap to `BrowserRouter` and configure the server to serve `index.html` for all routes.
 - **GCP ADC required** — the backend will fail to start cleanly without `gcloud auth application-default login` having been run on the host machine. The error surfaces as a 500 from `/api-proxy`.
 - **`process.env.API_KEY` in vite.config.ts** — this `define` is a placeholder and is not actually used anywhere in the frontend codebase.
 - **`ParticleBackground.tsx`** — imports are unused; do not delete without checking if there is a future plan to expose it.
+- **`allowImportingTsExtensions` requires `noEmit: true`** — these two tsconfig options must be set together; TypeScript enforces this. Vite handles actual emit so `noEmit` is safe.
+- **Hooks in `.map()`** — React hooks cannot be called inside `.map()` callbacks. Any component that needs `usePanelRegistration` (or any hook) must be extracted as a named sub-component (`JobCard`, `ProjectCard`).
+- **`getBoundingClientRect()` in RAF** — the panel clip system reads `getBoundingClientRect()` every animation frame (not from a cache). This is intentional: it guarantees pixel-accurate clip coords at draw time regardless of scroll position or layout shifts. For ≤10 panels this has negligible cost since the browser has already completed layout before RAF fires.
 
 ---
 
@@ -262,3 +318,8 @@ In production, a real reverse proxy (nginx, Cloudflare, etc.) would need to do t
 | 2026-06-10 | Claude (claude-sonnet-4-6) | Reverted changes 1 (bucket draw calls) and 2 (angle grid) — both degraded INP further to 872 ms. The angle grid added a fixed-cost 2040-cell nested loop + memory writes each frame; the bucket sort added Float32Array traffic before every draw phase. The JIT-compiled per-particle loop outperforms both at 2500 particles. Changes 3 (angle-addition identity for hue) and 4 (sin table for opacity) retained — they are zero-overhead in-loop swaps. |
 | 2026-06-11 | Claude (claude-sonnet-4-6) | Fixed grey background drift. `destination-out` fade used exponential alpha decay (alpha × (1−t) per frame) which never reaches true zero — residual colored alpha on the trail canvas composited to a grey tint, worst at low trailOpacity. Replaced the two-canvas architecture with a single opaque (`alpha:false`) canvas. Trail fade is now `source-over` fill with `rgba(5,5,5,trailOpacity)`, which blends every pixel towards exactly `#050505` each frame. Offscreen trail canvas removed. |
 | 2026-06-11 | Claude (claude-sonnet-4-6) | Fixed grey drift (correct fix). Reverted single-canvas source-over approach. Root cause: Canvas 2D stores pixels as 8-bit integers; `(1−t)×N` rounds back to `N` for all `N ≤ 0.5/t`, creating permanent stuck residuals. At trailOpacity=0.3, values ≤1 are stuck (imperceptible). At trailOpacity=0.01, values ≤50 are stuck (visible grey haze). No target colour change fixes this — it is a rounding trap. Restored two-canvas architecture: trail canvas (`alpha:true`, 1x DPR) fades via `destination-out` so trail alpha decays towards 0 (transparent), never towards a grey value. Main canvas (`alpha:false`) is cleared to solid black each frame then receives `drawImage(trailCanvas)`. Near-zero-alpha trail pixels contribute <1/255 to the output and round to black. Background is always exactly black. |
+| 2026-06-12 | Claude (claude-sonnet-4-6) | Extracted per-page CSS files (`Home.css`, `About.css`, `WorkHistory.css`, `Projects.css`) with semantic class names. All inline Tailwind utility classes moved to CSS; `@apply` not used (incompatible with CDN). Created `frontend/tsconfig.json` (moduleResolution: bundler, allowImportingTsExtensions, noEmit) and `frontend/vite-env.d.ts` (Vite client types + `declare module '*.css'`). |
+| 2026-06-12 | Claude (claude-sonnet-4-6) | Added extended FlowConfig fields (user-implemented): `postProcess`, `postProcessStrength`, `colorMode`, `hueStart/End/Spread/SliderSpeed`, `vignette`, `scanlines`, `blur/blurStrength/blurBefore`, `speedTrails/speedTrailSteps`. Config panel in Home.tsx expanded with corresponding UI controls for all these fields. |
+| 2026-06-12 | Claude (claude-sonnet-4-6) | Panel masking system. Created `PanelMaskContext.tsx` with `PanelMaskProvider`, `usePanelMask`, `usePanelRegistration`. Wrapped `App.tsx` in `PanelMaskProvider`. Modified `FlowField.tsx` to clip particle rendering to registered panel bounding rects (rounded-rect path via `arcTo`, `PANEL_RADIUS = 16`), keeping the rest of the canvas solid `#050505`. Added `usePanelRegistration` to `Home.tsx` (hero panel) and `About.tsx` (about panel). Extracted `JobCard` sub-component in `WorkHistory.tsx` and `ProjectCard` sub-component in `Projects.tsx` so each card can call `usePanelRegistration` at the top level (hooks cannot be called inside `.map()`). |
+| 2026-06-12 | Claude (claude-sonnet-4-6) | Fixed panel clip accuracy. Replaced cached `panelRectsRef` (stale on initial layout) with `panelElementsRef` (raw `Set<HTMLElement>`). FlowField now calls `getBoundingClientRect()` directly on each element every RAF frame — always pixel-accurate, eliminates unblurred bottom strip caused by stale rect height. Also added "no panels" early-return guard: when `panels.size === 0`, render loop fills canvas solid and returns immediately, preventing unblurred particle flash during the route-change → registration gap. |
+| 2026-06-12 | Claude (claude-sonnet-4-6) | Added Background Reveal feature. New `FlowConfig` fields: `backgroundReveal` (toggle), `bgBlur` (0–100 px), `bgDim` (0–1). When enabled, FlowField draws an additional full-screen blurred+dimmed `drawImage(trailCanvas)` pass before the panel clip, then resets to `#050505` inside the clip so panels always show the full-fidelity unblurred field. UI controls added to Home.tsx config panel. |

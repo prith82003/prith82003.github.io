@@ -7,6 +7,7 @@ import Projects from './pages/Projects.tsx';
 import About from './pages/About.tsx';
 import WorkHistory from './pages/WorkHistory.tsx';
 import { FlowConfig, PostProcessEffect, ColorMode } from './types.ts';
+import { PanelMaskProvider } from './PanelMaskContext.tsx';
 
 const App: React.FC = () => {
     // Lift state up so the flow field configuration persists across route changes
@@ -31,6 +32,9 @@ const App: React.FC = () => {
         blurBefore: true,
         speedTrails: false,
         speedTrailSteps: 3,
+        backgroundReveal: false,
+        bgBlur: 20,
+        bgDim: 0.12,
     });
 
     const handleConfigChange = (key: keyof FlowConfig, value: number) => {
@@ -50,6 +54,7 @@ const App: React.FC = () => {
     };
 
     return (
+        <PanelMaskProvider>
         <HashRouter>
             <div className="relative min-h-screen w-full bg-brand-900 text-white font-sans selection:bg-blue-500/30">
                 {/* The Flow Field Canvas Background - Persistent across routes */}
@@ -72,6 +77,7 @@ const App: React.FC = () => {
                 </main>
             </div>
         </HashRouter>
+        </PanelMaskProvider>
     );
 };
 
