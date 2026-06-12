@@ -7,6 +7,7 @@ interface HomeProps {
     onConfigChange: (key: keyof FlowConfig, value: number) => void;
     onPostProcessChange: (effect: PostProcessEffect) => void;
     onColorModeChange: (mode: ColorMode) => void;
+    onToggleChange: (key: keyof FlowConfig) => void;
 }
 
 const GearIcon = () => (
@@ -29,7 +30,7 @@ const SlidersIcon = () => (
     </svg>
 );
 
-const Home: React.FC<HomeProps> = ({ config, onConfigChange, onPostProcessChange, onColorModeChange }) => {
+const Home: React.FC<HomeProps> = ({ config, onConfigChange, onPostProcessChange, onColorModeChange, onToggleChange }) => {
     const [isOpen, setIsOpen] = useState(false);
     const [position, setPosition] = useState(() => ({
         x: window.innerWidth - 320 - 24,
@@ -273,8 +274,8 @@ const Home: React.FC<HomeProps> = ({ config, onConfigChange, onPostProcessChange
                         {/* ── Post-Processing ───────────────────────── */}
                         <div>
                             <div className="config-section-label">Post-Processing</div>
-                            <div className="config-segment">
-                                {(['none', 'blur', 'bloom'] as const).map(effect => (
+                            <div className="config-segment config-segment--spaced">
+                                {(['none', 'bloom', 'neon', 'chromatic', 'godRays'] as const).map(effect => (
                                     <button
                                         key={effect}
                                         onMouseDown={e => e.stopPropagation()}
@@ -287,11 +288,107 @@ const Home: React.FC<HomeProps> = ({ config, onConfigChange, onPostProcessChange
                             </div>
                         </div>
 
+                        {/* ── Overlays ──────────────────────────────── */}
+                        <div>
+                            <div className="config-section-label">Overlays</div>
+                            <div className="config-segment config-segment--spaced">
+                                {(['vignette', 'scanlines'] as const).map(key => (
+                                    <button
+                                        key={key}
+                                        onMouseDown={e => e.stopPropagation()}
+                                        onClick={() => onToggleChange(key)}
+                                        className={`config-segment-btn${config[key] ? ' config-segment-btn--active' : ''}`}
+                                    >
+                                        {key}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+
+                        {/* ── Blur ──────────────────────────────────── */}
+                        <div>
+                            <div className="config-section-label">Blur</div>
+                            <div className="config-segment config-segment--spaced">
+                                <button
+                                    onMouseDown={e => e.stopPropagation()}
+                                    onClick={() => onToggleChange('blur')}
+                                    className={`config-segment-btn${config.blur ? ' config-segment-btn--active' : ''}`}
+                                >
+                                    blur
+                                </button>
+                            </div>
+                            {config.blur && (
+                                <div className="config-slider-group">
+                                    <div>
+                                        <div className="config-slider-label-row">
+                                            <label>Strength</label>
+                                            <span>{config.blurStrength.toFixed(1)} px</span>
+                                        </div>
+                                        <input type="range" min="0.5" max="20" step="0.5"
+                                            value={config.blurStrength}
+                                            onChange={e => onConfigChange('blurStrength', parseFloat(e.target.value))}
+                                            className="config-slider-input"
+                                        />
+                                    </div>
+                                    <div>
+                                        <div className="config-slider-label-row">
+                                            <label>Apply</label>
+                                        </div>
+                                        <div className="config-segment config-segment--spaced">
+                                            {(['before', 'after'] as const).map(order => (
+                                                <button
+                                                    key={order}
+                                                    onMouseDown={e => e.stopPropagation()}
+                                                    onClick={() => {
+                                                        if ((order === 'before') !== config.blurBefore) {
+                                                            onToggleChange('blurBefore');
+                                                        }
+                                                    }}
+                                                    className={`config-segment-btn${(order === 'before') === config.blurBefore ? ' config-segment-btn--active' : ''}`}
+                                                >
+                                                    {order}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* ── Speed Trails ──────────────────────────── */}
+                        <div>
+                            <div className="config-section-label">Speed Trails</div>
+                            <div className="config-segment config-segment--spaced">
+                                <button
+                                    onMouseDown={e => e.stopPropagation()}
+                                    onClick={() => onToggleChange('speedTrails')}
+                                    className={`config-segment-btn${config.speedTrails ? ' config-segment-btn--active' : ''}`}
+                                >
+                                    speed trails
+                                </button>
+                            </div>
+                            {config.speedTrails && (
+                                <div className="config-slider-group">
+                                    <div>
+                                        <div className="config-slider-label-row">
+                                            <label>Steps</label>
+                                            <span>{config.speedTrailSteps}</span>
+                                        </div>
+                                        <input type="range" min="2" max="8" step="1"
+                                            value={config.speedTrailSteps}
+                                            onChange={e => onConfigChange('speedTrailSteps', parseInt(e.target.value, 10))}
+                                            className="config-slider-input"
+                                        />
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+
                         {config.postProcess !== 'none' && (
                             <div>
                                 <div className="config-slider-label-row">
                                     <label>Strength</label>
-                                    <span>{config.postProcessStrength.toFixed(1)}{config.postProcess === 'blur' ? ' px' : ''}</span>
+                                    <span>{config.postProcessStrength.toFixed(1)}</span>
                                 </div>
                                 <input type="range" min="0" max="20" step="0.5"
                                     value={config.postProcessStrength}

@@ -1,4 +1,4 @@
-export type PostProcessEffect = 'none' | 'blur' | 'bloom';
+export type PostProcessEffect = 'none' | 'bloom' | 'chromatic' | 'neon' | 'godRays';
 export type ColorMode = 'random' | 'lifetime' | 'slider';
 
 export interface FlowConfig {
@@ -15,4 +15,11 @@ export interface FlowConfig {
     hueEnd: number;
     hueSpread: number;
     hueSliderSpeed: number;
+    vignette: boolean;
+    scanlines: boolean;
+    blur: boolean;
+    blurStrength: number;
+    blurBefore: boolean;
+    speedTrails: boolean;
+    speedTrailSteps: number;
 }

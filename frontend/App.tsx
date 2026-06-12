@@ -24,6 +24,13 @@ const App: React.FC = () => {
         hueEnd: 260,
         hueSpread: 60,
         hueSliderSpeed: 0.1,
+        vignette: false,
+        scanlines: false,
+        blur: false,
+        blurStrength: 8,
+        blurBefore: true,
+        speedTrails: false,
+        speedTrailSteps: 3,
     });
 
     const handleConfigChange = (key: keyof FlowConfig, value: number) => {
@@ -38,6 +45,10 @@ const App: React.FC = () => {
         setConfig(prev => ({ ...prev, colorMode: mode }));
     };
 
+    const handleToggleChange = (key: keyof FlowConfig) => {
+        setConfig(prev => ({ ...prev, [key]: !prev[key] }));
+    };
+
     return (
         <HashRouter>
             <div className="relative min-h-screen w-full bg-brand-900 text-white font-sans selection:bg-blue-500/30">
@@ -50,9 +61,9 @@ const App: React.FC = () => {
                 {/* Main Content Area */}
                 <main className="relative z-10 min-h-screen flex flex-col">
                     <Routes>
-                        <Route 
-                            path="/" 
-                            element={<Home config={config} onConfigChange={handleConfigChange} onPostProcessChange={handlePostProcessChange} onColorModeChange={handleColorModeChange} />}
+                        <Route
+                            path="/"
+                            element={<Home config={config} onConfigChange={handleConfigChange} onPostProcessChange={handlePostProcessChange} onColorModeChange={handleColorModeChange} onToggleChange={handleToggleChange} />}
                         />
                         <Route path="/projects" element={<Projects />} />
                         <Route path="/about" element={<About />} />

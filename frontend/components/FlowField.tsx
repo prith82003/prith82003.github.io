@@ -42,11 +42,13 @@ const FlowField: React.FC<FlowFieldProps> = ({ config }) => {
         if (!canvasRef.current) return;
         // Blur is a CSS-level effect applied to the whole canvas element.
         // Bloom is handled inside the render loop via ctx.filter + screen blend.
+        // blur-after is CSS-level so it applies to the fully-composited frame.
+        // blur-before is handled inside the RAF loop via ctx.filter on drawImage.
         canvasRef.current.style.filter =
-            config.postProcess === 'blur' && config.postProcessStrength > 0
-                ? `blur(${config.postProcessStrength}px)`
+            config.blur && !config.blurBefore && config.blurStrength > 0
+                ? `blur(${config.blurStrength}px)`
                 : 'none';
-    }, [config.postProcess, config.postProcessStrength]);
+    }, [config.blur, config.blurStrength, config.blurBefore]);
 
     useEffect(() => {
         const canvas = canvasRef.current;
@@ -79,6 +81,9 @@ const FlowField: React.FC<FlowFieldProps> = ({ config }) => {
         let fieldOffsetX     = 0;
         let fieldOffsetY     = 0;
         let hueSliderOffset  = 0;
+
+        let vignetteGradient: CanvasGradient | null = null;
+        let scanlinePattern: CanvasPattern | null = null;
 
         const resetParticle = (i: number) => {
             positions[i * 2]     = Math.random() * width;
@@ -118,6 +123,21 @@ const FlowField: React.FC<FlowFieldProps> = ({ config }) => {
             // Resizing clears the trail canvas (all pixels become transparent α=0), which is correct.
             trailCanvas.width  = width;
             trailCanvas.height = height;
+
+            // Vignette: radial gradient from transparent centre to opaque black at corners.
+            const cx = width / 2, cy = height / 2;
+            const r  = Math.sqrt(cx * cx + cy * cy);
+            vignetteGradient = ctx.createRadialGradient(cx, cy, r * 0.25, cx, cy, r);
+            vignetteGradient.addColorStop(0, 'rgba(0,0,0,0)');
+            vignetteGradient.addColorStop(1, 'rgba(0,0,0,0.85)');
+
+            // Scanlines: 1×2 tile — top pixel dark, bottom pixel transparent — tiled to fill canvas.
+            const slc = document.createElement('canvas');
+            slc.width = 1; slc.height = 2;
+            const slCtx = slc.getContext('2d')!;
+            slCtx.fillStyle = 'rgba(0,0,0,0.13)';
+            slCtx.fillRect(0, 0, 1, 1);
+            scanlinePattern = ctx.createPattern(slc, 'repeat');
 
             initParticles();
         };
@@ -179,10 +199,6 @@ const FlowField: React.FC<FlowFieldProps> = ({ config }) => {
                 const sinIdx    = (lifeRatio * SIN_TABLE_SIZE) | 0;
                 const opacity   = sinTable[sinIdx < SIN_TABLE_SIZE ? sinIdx : SIN_TABLE_SIZE - 1] * 0.8;
 
-                trailCtx.beginPath();
-                trailCtx.moveTo(x, y);
-                trailCtx.lineTo(x + vx * 2.5, y + vy * 2.5);
-
                 // Change 3: sin(T + i) = sinT·cosI[i] + cosT·sinI[i]
                 // random:   fixed birth hue + animated shimmer (±15°)
                 // lifetime: interpolates hueStart→hueEnd over the particle's life + small shimmer
@@ -194,9 +210,30 @@ const FlowField: React.FC<FlowFieldProps> = ({ config }) => {
                     : cfg.colorMode === 'slider'
                         ? hueSliderOffset + hues[i]
                         : hues[i] + shimmer * 15;
-                trailCtx.globalAlpha  = opacity;
-                trailCtx.strokeStyle  = hueColors[((Math.round(hue) % 360) + 360) % 360];
-                trailCtx.stroke();
+                const hueIdx = ((Math.round(hue) % 360) + 360) % 360;
+                trailCtx.strokeStyle = hueColors[hueIdx];
+
+                if (cfg.speedTrails && cfg.speedTrailSteps > 1) {
+                    const steps = cfg.speedTrailSteps;
+                    for (let step = 0; step < steps; step++) {
+                        const sx = x - vx * step;
+                        const sy = y - vy * step;
+                        // If the backward position crossed a boundary the particle
+                        // recently wrapped — further steps are also out of bounds.
+                        if (sx < 0 || sx > width || sy < 0 || sy > height) break;
+                        trailCtx.globalAlpha = opacity * (1 - step / steps);
+                        trailCtx.beginPath();
+                        trailCtx.moveTo(sx, sy);
+                        trailCtx.lineTo(sx + vx * 2.5, sy + vy * 2.5);
+                        trailCtx.stroke();
+                    }
+                } else {
+                    trailCtx.globalAlpha = opacity;
+                    trailCtx.beginPath();
+                    trailCtx.moveTo(x, y);
+                    trailCtx.lineTo(x + vx * 2.5, y + vy * 2.5);
+                    trailCtx.stroke();
+                }
 
                 let newX = x + vx;
                 let newY = y + vy;
@@ -213,11 +250,17 @@ const FlowField: React.FC<FlowFieldProps> = ({ config }) => {
             ctx.globalCompositeOperation = 'source-over';
             ctx.fillStyle = '#000000';
             ctx.fillRect(0, 0, width, height);
-            ctx.drawImage(trailCanvas, 0, 0, width, height);
 
-            // Bloom: draw the trail canvas a second time with a blur filter and
-            // screen blending so bright trail edges glow without clipping to white.
-            // Blur radius and intensity both scale with postProcessStrength (0–20).
+            // blur-before: blurs the trail source so primary effects operate on soft trails.
+            if (cfg.blur && cfg.blurBefore && cfg.blurStrength > 0) {
+                ctx.filter = `blur(${cfg.blurStrength}px)`;
+                ctx.drawImage(trailCanvas, 0, 0, width, height);
+                ctx.filter = 'none';
+            } else {
+                ctx.drawImage(trailCanvas, 0, 0, width, height);
+            }
+
+            // Bloom: single blurred screen pass — glow without white clipping.
             if (cfg.postProcess === 'bloom' && cfg.postProcessStrength > 0) {
                 const s = cfg.postProcessStrength;
                 ctx.filter = `blur(${(s * 0.6 + 1.5).toFixed(1)}px)`;
@@ -227,6 +270,69 @@ const FlowField: React.FC<FlowFieldProps> = ({ config }) => {
                 ctx.filter = 'none';
                 ctx.globalCompositeOperation = 'source-over';
                 ctx.globalAlpha = 1;
+            }
+
+            // Neon: two screen passes — tight bright inner glow + wide soft outer halo.
+            if (cfg.postProcess === 'neon' && cfg.postProcessStrength > 0) {
+                const s = cfg.postProcessStrength;
+                ctx.globalCompositeOperation = 'screen';
+                ctx.filter = `blur(${(s * 0.25 + 0.5).toFixed(1)}px)`;
+                ctx.globalAlpha = 0.28 + s * 0.02;
+                ctx.drawImage(trailCanvas, 0, 0, width, height);
+                ctx.filter = `blur(${(s * 1.0 + 4).toFixed(1)}px)`;
+                ctx.globalAlpha = 0.06 + s * 0.008;
+                ctx.drawImage(trailCanvas, 0, 0, width, height);
+                ctx.filter = 'none';
+                ctx.globalCompositeOperation = 'source-over';
+                ctx.globalAlpha = 1;
+            }
+
+            // Chromatic aberration: two hue-shifted screen passes offset in opposite X
+            // directions — warm fringe left, cool fringe right.
+            if (cfg.postProcess === 'chromatic' && cfg.postProcessStrength > 0) {
+                const offset = cfg.postProcessStrength * 0.3;
+                ctx.globalCompositeOperation = 'screen';
+                ctx.globalAlpha = 0.45;
+                ctx.filter = 'hue-rotate(-70deg) saturate(2)';
+                ctx.drawImage(trailCanvas, -offset, 0, width, height);
+                ctx.filter = 'hue-rotate(70deg) saturate(2)';
+                ctx.drawImage(trailCanvas, offset, 0, width, height);
+                ctx.filter = 'none';
+                ctx.globalCompositeOperation = 'source-over';
+                ctx.globalAlpha = 1;
+            }
+
+            // God rays: N screen-blended copies of the trail canvas, each scaled outward
+            // from the screen centre using the 9-param drawImage (no save/restore needed).
+            if (cfg.postProcess === 'godRays' && cfg.postProcessStrength > 0) {
+                const N  = 8;
+                const s  = cfg.postProcessStrength;
+                const cx = width / 2;
+                const cy = height / 2;
+                ctx.globalCompositeOperation = 'screen';
+                for (let i = 1; i <= N; i++) {
+                    const scale = 1 + (i / N) * s * 0.04;
+                    ctx.globalAlpha = s * 0.018 * Math.pow(0.82, i - 1);
+                    ctx.drawImage(
+                        trailCanvas,
+                        0, 0, width, height,
+                        cx * (1 - scale), cy * (1 - scale), width * scale, height * scale
+                    );
+                }
+                ctx.globalCompositeOperation = 'source-over';
+                ctx.globalAlpha = 1;
+            }
+
+            // Vignette: radial gradient darkens edges, keeps eye centred on the field.
+            if (cfg.vignette && vignetteGradient) {
+                ctx.fillStyle = vignetteGradient;
+                ctx.fillRect(0, 0, width, height);
+            }
+
+            // Scanlines: 1×2 repeating tile dims every other row — subtle CRT texture.
+            if (cfg.scanlines && scanlinePattern) {
+                ctx.fillStyle = scanlinePattern;
+                ctx.fillRect(0, 0, width, height);
             }
 
             animationFrameId = requestAnimationFrame(render);
