@@ -29,7 +29,8 @@ Vite prints the development URL. No server-side application or cloud credentials
     ├── package.json              # React + TypeScript + Vite
     ├── tsconfig.json             # TS config: moduleResolution bundler, allowImportingTsExtensions, noEmit
     ├── vite-env.d.ts             # Vite client types + declare module '*.css'
-    ├── index.html                # HTML entry — Tailwind CDN, Inter font, dark theme
+    ├── index.html                # HTML entry — favicon, Tailwind CDN, Inter font, dark theme
+    ├── public/favicon.svg        # Gradient P favicon
     ├── index.tsx                 # React 18 createRoot mount
     ├── App.tsx                   # Root component: scrolling sections + shared FlowConfig state + PanelMaskProvider
     ├── types.ts                  # FlowConfig TypeScript interface
@@ -228,3 +229,4 @@ Vite uses a relative asset base (`./`) so the same build works at the domain roo
 | 2026-12-03 | Codex | Added a résumé download, relative Vite asset paths, and a GitHub Pages deployment workflow. |
 
 | 2026-12-03 | Codex | Removed unused backend and Vertex AI proxy integration, simplified frontend-only scripts, and updated project documentation. |
+| 2026-12-03 | Codex | Added a gradient P favicon inspired by the Home title. |
