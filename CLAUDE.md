@@ -230,3 +230,4 @@ Vite uses a relative asset base (`./`) so the same build works at the domain roo
 
 | 2026-12-03 | Codex | Removed unused backend and Vertex AI proxy integration, simplified frontend-only scripts, and updated project documentation. |
 | 2026-12-03 | Codex | Added a gradient P favicon inspired by the Home title. |
+| 2026-12-03 | Codex | Increased the darkness of the Home professional summary panel for readability. |
