@@ -1,24 +1,20 @@
 # Flow Field Portfolio — Project Reference
 
-A personal portfolio website featuring an interactive trigonometric flow field canvas as the full-screen background. Built as a React/TypeScript SPA with a Node.js/Express backend that proxies calls to Google Cloud Vertex AI.
+A personal portfolio website featuring an interactive trigonometric flow field canvas as the full-screen background. Built as a frontend-only React/TypeScript SPA; the production build is a static site.
 
 ---
 
 ## Quick Start
 
 ```bash
-# From repo root
-npm install    # installs workspaces: frontend + backend
-npm run dev    # starts both servers concurrently
+# From repo root; Node.js 20.19+ or 22.12+
+npm install
+npm run dev    # starts the Vite frontend
+npm run build  # builds frontend/dist
+npm run preview
 ```
 
-- Frontend: `http://localhost:5173` (Vite dev server)
-- Backend: `http://127.0.0.1:5000` (Express)
-
-Backend requires Google Cloud ADC configured:
-```bash
-gcloud auth application-default login
-```
+Vite prints the development URL. No server-side application or cloud credentials are required.
 
 ---
 
@@ -26,13 +22,9 @@ gcloud auth application-default login
 
 ```
 /
-├── package.json                  # Monorepo root — npm workspaces (frontend, backend)
+├── package.json                  # Root scripts and frontend npm workspace
 ├── README.md
 ├── CLAUDE.md                     # This file
-├── backend/
-│   ├── package.json              # ES module, Express server
-│   ├── server.js                 # Main proxy server + WebSocket handler
-│   └── .env.local                # GCP credentials & server config (not committed)
 └── frontend/
     ├── package.json              # React + TypeScript + Vite
     ├── tsconfig.json             # TS config: moduleResolution bundler, allowImportingTsExtensions, noEmit
@@ -42,8 +34,7 @@ gcloud auth application-default login
     ├── App.tsx                   # Root component: scrolling sections + shared FlowConfig state + PanelMaskProvider
     ├── types.ts                  # FlowConfig TypeScript interface
     ├── PanelMaskContext.tsx      # Panel masking context, provider, and hooks
-    ├── vite.config.ts            # Vite config: dev proxy, path alias @
-    ├── vertex-ai-proxy-interceptor.js  # Intercepts fetch/WebSocket to Vertex AI
+    ├── vite.config.ts            # Vite config: relative asset base and path alias @
     ├── metadata.json             # Project name/description metadata
     ├── components/
     │   ├── FlowField.tsx         # Core canvas animation — the flow field background
@@ -73,14 +64,6 @@ gcloud auth application-default login
 | Styling | Tailwind CSS | CDN (no PostCSS build step) |
 | Font | Inter | Google Fonts CDN |
 | Canvas rendering | HTML5 Canvas 2D API | layered canvas composite technique |
-| Backend runtime | Node.js | ES Modules (`"type": "module"`) |
-| Backend framework | Express | 5.2.1 |
-| GCP auth | google-auth-library | 10.5.0 (Application Default Credentials) |
-| Rate limiting | express-rate-limit | 7.5.0 |
-| WebSocket | ws | 8.18.0 |
-| Dev tooling | nodemon | 3.1.11 |
-| Process runner | concurrently | root devDependency |
-
 ---
 
 ## Flow Field — Core Algorithm
@@ -165,74 +148,6 @@ All page styling lives in per-page `.css` files (`Home.css`, `About.css`, `WorkH
 
 ---
 
-## Backend — API Proxy Server
-
-`backend/server.js` is a **security-conscious proxy** between the frontend and Google Cloud Vertex AI. The frontend never holds a GCP service account token; the backend fetches one per-request using Application Default Credentials.
-
-### Request Flow
-
-```
-Frontend fetch(aiplatform.googleapis.com/...)
-  → vertex-ai-proxy-interceptor.js intercepts
-  → POST /api-proxy  { url, headers, method, body }
-  → backend validates X-App-Proxy header
-  → backend pattern-matches URL to API_CLIENT_MAP entry
-  → backend calls GoogleAuth().getAccessToken()
-  → backend forwards to actual GCP endpoint with Bearer token
-  → response (streaming SSE or JSON) returned to frontend
-```
-
-### API Client Map
-
-Three registered handlers:
-
-| Key | GCP Endpoint Pattern | Streaming |
-|---|---|---|
-| `VertexGenAi:generateContent` | `aiplatform.clients6.google.com/v{{version}}/projects/.../models/{{model}}:generateContent` | No |
-| `VertexGenAi:predict` | `aiplatform.clients6.google.com/v{{version}}/projects/.../models/{{model}}:predict` | No |
-| `VertexGenAi:streamGenerateContent` | `aiplatform.clients6.google.com/v{{version}}/projects/.../models/{{model}}:streamGenerateContent` | Yes (SSE) |
-
-### Security Layers
-
-1. **SSRF allowlist** — only `aiplatform.clients6.google.com` is an allowed upstream host; all others are rejected before any outbound request.
-2. **Proxy header** — every request must include `X-App-Proxy: <PROXY_HEADER>` matching the env var value.
-3. **Rate limiting** — 100 requests per IP per 15-minute window via `express-rate-limit`.
-4. **Pattern validation** — URL must match a known pattern in `API_CLIENT_MAP`; unrecognised URLs are rejected.
-5. **Localhost bind** — server binds to `127.0.0.1` only (not `0.0.0.0`), so it is never accessible from the network.
-
-### WebSocket Proxy (`/ws-proxy`)
-
-The backend also proxies WebSocket connections for the Vertex AI Live API:
-
-- Frontend connects to `/ws-proxy?target={encoded-upstream-url}`.
-- Backend decodes target, validates against same allowlist, converts `global` region to `us-central1`.
-- Maintains bidirectional proxy between frontend WebSocket and upstream GCP WebSocket.
-
-### Environment Variables (`.env.local`)
-
-| Variable | Example | Purpose |
-|---|---|---|
-| `API_BACKEND_HOST` | `127.0.0.1` | Bind address |
-| `API_BACKEND_PORT` | `5000` | Listen port |
-| `API_PAYLOAD_MAX_SIZE` | `7mb` | Express body size limit |
-| `GOOGLE_CLOUD_LOCATION` | `global` | GCP region |
-| `GOOGLE_CLOUD_PROJECT` | `cs-poc-sqvm0fwqoukozwpq4icat2k` | GCP project ID |
-| `PROXY_HEADER` | `a7fzaYaTpd0Tpa7en3zTWGsOcAfRCebu` | Secret header value |
-
----
-
-## Frontend — Fetch/WebSocket Interception
-
-`frontend/vertex-ai-proxy-interceptor.js` is loaded **before** React in `index.tsx`. It monkey-patches `window.fetch` and `window.WebSocket`.
-
-**For fetch:** Any call whose URL matches `aiplatform.googleapis.com` with a recognised path structure is repackaged as a POST to `/api-proxy` with the `X-App-Proxy` header added.
-
-**For WebSocket:** Any `new WebSocket(url)` targeting `aiplatform.googleapis.com` is redirected to `/ws-proxy?target={encoded-url}`.
-
-The interceptor validates URL structure before proxying and logs all intercepts to the browser console.
-
----
-
 ## Frontend Pages
 
 ### Home (`/`)
@@ -253,19 +168,6 @@ A timeline of the NSW Government Graduate Program, UNSW FinTech, JobGen, and tut
 
 The site is a single scrolling page with no navigation tabs. Sections have `home`, `projects`, `about`, and `work` IDs. `Navbar.tsx` is retained as unused reference code.
 
-## Vite Dev Proxy
-
-`frontend/vite.config.ts` proxies two paths during development so the frontend can reach the backend without CORS issues:
-
-```
-/api-proxy  →  http://localhost:5000
-/ws-proxy   →  ws://localhost:5000   (WebSocket)
-```
-
-In production, a real reverse proxy (nginx, Cloudflare, etc.) would need to do the same.
-
----
-
 ## Unused / Reference Files
 
 - `frontend/components/ParticleBackground.tsx` — an earlier, simpler particle system with mouse repulsion and inter-particle connecting lines. Not imported in `App.tsx`. Kept as a reference implementation.
@@ -276,8 +178,6 @@ In production, a real reverse proxy (nginx, Cloudflare, etc.) would need to do t
 
 - **Tailwind via CDN** — there is no PostCSS build step. Dynamic class names are fully supported, but purging unused styles does not happen. `@apply` is NOT supported — write real CSS properties in `.css` files. For production optimisation, consider migrating to the Tailwind CLI or PostCSS plugin.
 - **Single page** — all sections are mounted together; section IDs can be used for in-page links.
-- **GCP ADC required** — the backend will fail to start cleanly without `gcloud auth application-default login` having been run on the host machine. The error surfaces as a 500 from `/api-proxy`.
-- **`process.env.API_KEY` in vite.config.ts** — this `define` is a placeholder and is not actually used anywhere in the frontend codebase.
 - **`ParticleBackground.tsx`** — imports are unused; do not delete without checking if there is a future plan to expose it.
 - **`allowImportingTsExtensions` requires `noEmit: true`** — these two tsconfig options must be set together; TypeScript enforces this. Vite handles actual emit so `noEmit` is safe.
 - **Hooks in `.map()`** — React hooks cannot be called inside `.map()` callbacks. Any component that needs `usePanelRegistration` (or any hook) must be extracted as a named sub-component (`JobCard`, `ProjectCard`).
@@ -323,6 +223,8 @@ In production, a real reverse proxy (nginx, Cloudflare, etc.) would need to do t
 
 ## GitHub Pages deployment
 
-Vite uses a relative asset base (`./`) so the same build works at the domain root or a repository subpath. `.github/workflows/deploy.yml` builds the frontend with Node 22 and deploys it to GitHub Pages on pushes to `master` or manual dispatch. Set the repository's Pages source to GitHub Actions. The URL itself is determined by GitHub: the `portfolio` repository uses `/portfolio/` unless a custom domain or the `prith82003.github.io` user-site repository is used. GitHub Pages only serves the static frontend; proxy-backed API features need a separate server.
+Vite uses a relative asset base (`./`) so the same build works at the domain root or a repository subpath. `.github/workflows/deploy.yml` builds the frontend with Node 22 and deploys it to GitHub Pages on pushes to `master` or manual dispatch. Set the repository's Pages source to GitHub Actions. The URL itself is determined by GitHub: the `portfolio` repository uses `/portfolio/` unless a custom domain or the `prith82003.github.io` user-site repository is used. GitHub Pages serves the static frontend directly.
 
 | 2026-12-03 | Codex | Added a résumé download, relative Vite asset paths, and a GitHub Pages deployment workflow. |
+
+| 2026-12-03 | Codex | Removed unused backend and Vertex AI proxy integration, simplified frontend-only scripts, and updated project documentation. |
