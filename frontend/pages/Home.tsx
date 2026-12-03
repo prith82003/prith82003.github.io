@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { FlowConfig, PostProcessEffect, ColorMode } from '../types.ts';
 import { usePanelRegistration } from '../PanelMaskContext.tsx';
 import './Home.css';
+import { parseFlowConfig } from '../flowConfigJson.ts';
 
 interface HomeProps {
     config: FlowConfig;
@@ -9,6 +10,7 @@ interface HomeProps {
     onPostProcessChange: (effect: PostProcessEffect) => void;
     onColorModeChange: (mode: ColorMode) => void;
     onToggleChange: (key: keyof FlowConfig) => void;
+    onLoadConfig: (config: FlowConfig) => void;
 }
 
 const GearIcon = () => (
@@ -31,7 +33,10 @@ const SlidersIcon = () => (
     </svg>
 );
 
-const Home: React.FC<HomeProps> = ({ config, onConfigChange, onPostProcessChange, onColorModeChange, onToggleChange }) => {
+// Set to true to show the field settings button and JSON controls.
+const SHOW_FIELD_SETTINGS = false;
+
+const Home: React.FC<HomeProps> = ({ config, onConfigChange, onPostProcessChange, onColorModeChange, onToggleChange, onLoadConfig }) => {
     const heroPanelRef = usePanelRegistration();
     const [isOpen, setIsOpen] = useState(false);
     const [position, setPosition] = useState(() => ({
@@ -41,6 +46,32 @@ const Home: React.FC<HomeProps> = ({ config, onConfigChange, onPostProcessChange
     const [isDragging, setIsDragging] = useState(false);
     const dragOffset = useRef({ x: 0, y: 0 });
     const panelRef = useRef<HTMLDivElement>(null);
+    const scrollIndicatorRef = useRef<HTMLAnchorElement>(null);
+    const fileInputRef = useRef<HTMLInputElement>(null);
+    const [jsonMessage, setJsonMessage] = useState('');
+
+    const saveSettings = () => {
+        const url = URL.createObjectURL(new Blob([JSON.stringify(config, null, 2)], { type: 'application/json' }));
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'flow-field-settings.json';
+        link.click();
+        URL.revokeObjectURL(url);
+        setJsonMessage('Settings downloaded.');
+    };
+
+    const loadSettings = async (event: React.ChangeEvent<HTMLInputElement>) => {
+        const file = event.target.files?.[0];
+        event.target.value = '';
+        if (!file) return;
+        try {
+            const loaded = parseFlowConfig(JSON.parse(await file.text()));
+            onLoadConfig(loaded);
+            setJsonMessage('Settings loaded.');
+        } catch (error) {
+            setJsonMessage(error instanceof Error ? `Could not load settings: ${error.message}` : 'Could not load settings.');
+        }
+    };
 
     const handleDragStart = useCallback((e: React.MouseEvent) => {
         dragOffset.current = {
@@ -50,6 +81,24 @@ const Home: React.FC<HomeProps> = ({ config, onConfigChange, onPostProcessChange
         setIsDragging(true);
         e.preventDefault();
     }, [position]);
+
+    useEffect(() => {
+        const updateIndicator = () => {
+            const indicator = scrollIndicatorRef.current;
+            if (!indicator) return;
+            const opacity = Math.max(0, 1 - window.scrollY / Math.max(1, window.innerHeight * 0.4));
+            indicator.style.opacity = String(opacity);
+            indicator.style.pointerEvents = opacity === 0 ? 'none' : '';
+            indicator.tabIndex = opacity === 0 ? -1 : 0;
+        };
+        updateIndicator();
+        window.addEventListener('scroll', updateIndicator, { passive: true });
+        window.addEventListener('resize', updateIndicator);
+        return () => {
+            window.removeEventListener('scroll', updateIndicator);
+            window.removeEventListener('resize', updateIndicator);
+        };
+    }, []);
 
     useEffect(() => {
         if (!isDragging) return;
@@ -77,18 +126,31 @@ const Home: React.FC<HomeProps> = ({ config, onConfigChange, onPostProcessChange
         <div className="home-page">
             {/* Hero */}
             <div ref={heroPanelRef} className="home-hero-panel">
-                <h1 className="home-hero-title">
-                    Creative <br/>
-                    <span className="home-hero-gradient">Developer</span>
+                <h1 className="home-hero-gradient">
+                    Prithviraaj <br/>
                 </h1>
+                <h3 className="home-hero-title"> Software Developer </h3>
                 <p className="home-hero-description">
-                    I build interactive, highly optimized, and visually stunning web experiences.
-                    Adjust the parameters below to see how the trigonometric flow field reacts in real-time.
+            Computer Science graduate with hands-on experience in AI engineering, intelligent automation,
+            cloud infrastructure and data analytics. Passionate about leveraging emerging technologies to solve real-world problems and deliver practical, scalable solutions.
                 </p>
             </div>
 
+            <a ref={scrollIndicatorRef} className="home-scroll-indicator" href="#projects" aria-label="Scroll down to projects"
+                onClick={event => {
+                    const projects = document.getElementById('projects');
+                    if (!projects) return;
+                    event.preventDefault();
+                    projects.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+                }}
+            >
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M12 4v15M5 12l7 7 7-7" />
+                </svg>
+            </a>
+
             {/* Toggle button — shown when panel is closed */}
-            {!isOpen && (
+            {SHOW_FIELD_SETTINGS && !isOpen && (
                 <button
                     onClick={() => setIsOpen(true)}
                     title="Open field parameters"
@@ -99,7 +161,7 @@ const Home: React.FC<HomeProps> = ({ config, onConfigChange, onPostProcessChange
             )}
 
             {/* Floating draggable panel */}
-            {isOpen && (
+            {SHOW_FIELD_SETTINGS && isOpen && (
                 <div
                     ref={panelRef}
                     className="config-panel"
@@ -127,6 +189,15 @@ const Home: React.FC<HomeProps> = ({ config, onConfigChange, onPostProcessChange
 
                     {/* Sliders */}
                     <div className="config-panel-body">
+                        <div>
+                            <div className="config-section-label">Settings JSON</div>
+                            <div className="config-segment">
+                                <button type="button" className="config-segment-btn" onClick={saveSettings}>Save JSON</button>
+                                <button type="button" className="config-segment-btn" onClick={() => fileInputRef.current?.click()}>Load JSON</button>
+                            </div>
+                            <input ref={fileInputRef} type="file" accept=".json,application/json" hidden onChange={loadSettings} />
+                            {jsonMessage && <p className="config-json-message" role="status">{jsonMessage}</p>}
+                        </div>
                         <div>
                             <div className="config-slider-label-row">
                                 <label>Particle Speed</label>
@@ -357,44 +428,16 @@ const Home: React.FC<HomeProps> = ({ config, onConfigChange, onPostProcessChange
                             )}
                         </div>
 
-                        {/* ── Background Reveal ─────────────────────── */}
                         <div>
-                            <div className="config-section-label">Background Reveal</div>
-                            <div className="config-segment config-segment--spaced">
-                                <button
-                                    onMouseDown={e => e.stopPropagation()}
-                                    onClick={() => onToggleChange('backgroundReveal')}
-                                    className={`config-segment-btn${config.backgroundReveal ? ' config-segment-btn--active' : ''}`}
-                                >
-                                    reveal
-                                </button>
+                            <div className="config-slider-label-row">
+                                <label htmlFor="scroll-blur">Scroll Blur</label>
+                                <span>{config.scrollBlur.toFixed(1)} px</span>
                             </div>
-                            {config.backgroundReveal && (
-                                <div className="config-slider-group">
-                                    <div>
-                                        <div className="config-slider-label-row">
-                                            <label>Background Blur</label>
-                                            <span>{config.bgBlur.toFixed(0)} px</span>
-                                        </div>
-                                        <input type="range" min="0" max="100" step="1"
-                                            value={config.bgBlur}
-                                            onChange={e => onConfigChange('bgBlur', parseFloat(e.target.value))}
-                                            className="config-slider-input"
-                                        />
-                                    </div>
-                                    <div>
-                                        <div className="config-slider-label-row">
-                                            <label>Background Dim</label>
-                                            <span>{(config.bgDim * 100).toFixed(0)}%</span>
-                                        </div>
-                                        <input type="range" min="0.01" max="1" step="0.01"
-                                            value={config.bgDim}
-                                            onChange={e => onConfigChange('bgDim', parseFloat(e.target.value))}
-                                            className="config-slider-input"
-                                        />
-                                    </div>
-                                </div>
-                            )}
+                            <input id="scroll-blur" type="range" min="0" max="30" step="0.5"
+                                value={config.scrollBlur}
+                                onChange={e => onConfigChange('scrollBlur', parseFloat(e.target.value))}
+                                className="config-slider-input"
+                            />
                         </div>
 
                         {/* ── Speed Trails ──────────────────────────── */}

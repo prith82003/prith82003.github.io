@@ -20,6 +20,7 @@ export interface FlowConfig {
     blur: boolean;
     blurStrength: number;
     blurBefore: boolean;
+    scrollBlur: number;
     speedTrails: boolean;
     speedTrailSteps: number;
     backgroundReveal: boolean;

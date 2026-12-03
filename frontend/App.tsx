@@ -1,7 +1,5 @@
 import React, { useState } from 'react';
-import { HashRouter, Routes, Route } from 'react-router-dom';
 import FlowField from './components/FlowField.tsx';
-import Navbar from './components/Navbar.tsx';
 import Home from './pages/Home.tsx';
 import Projects from './pages/Projects.tsx';
 import About from './pages/About.tsx';
@@ -10,26 +8,27 @@ import { FlowConfig, PostProcessEffect, ColorMode } from './types.ts';
 import { PanelMaskProvider } from './PanelMaskContext.tsx';
 
 const App: React.FC = () => {
-    // Lift state up so the flow field configuration persists across route changes
+    // Keep the field configuration shared across the scrolling page
     const [config, setConfig] = useState<FlowConfig>({
-        speed: 1.2,
-        trailOpacity: 0.05,
+        speed: 1.0,
+        trailOpacity: 0.03,
         zoom: 0.002,
         baseLifespan: 50,
         driftX: 0,
         driftY: 0,
-        postProcess: 'none',
-        postProcessStrength: 8,
-        colorMode: 'random',
+        postProcess: 'bloom',
+        postProcessStrength: 20,
+        colorMode: 'slider',
         hueStart: 200,
         hueEnd: 260,
-        hueSpread: 60,
-        hueSliderSpeed: 0.1,
+        hueSpread: 89,
+        hueSliderSpeed: 0.12,
         vignette: false,
         scanlines: false,
-        blur: false,
-        blurStrength: 8,
+        blur: true,
+        blurStrength: 7.5,
         blurBefore: true,
+        scrollBlur: 30,
         speedTrails: false,
         speedTrailSteps: 3,
         backgroundReveal: false,
@@ -55,28 +54,17 @@ const App: React.FC = () => {
 
     return (
         <PanelMaskProvider>
-        <HashRouter>
-            <div className="relative min-h-screen w-full bg-brand-900 text-white font-sans selection:bg-blue-500/30">
-                {/* The Flow Field Canvas Background - Persistent across routes */}
-                <FlowField config={config} />
-                
-                {/* Navigation Bar */}
-                <Navbar />
-                
-                {/* Main Content Area */}
-                <main className="relative z-10 min-h-screen flex flex-col">
-                    <Routes>
-                        <Route
-                            path="/"
-                            element={<Home config={config} onConfigChange={handleConfigChange} onPostProcessChange={handlePostProcessChange} onColorModeChange={handleColorModeChange} onToggleChange={handleToggleChange} />}
-                        />
-                        <Route path="/projects" element={<Projects />} />
-                        <Route path="/about" element={<About />} />
-                        <Route path="/work" element={<WorkHistory />} />
-                    </Routes>
-                </main>
-            </div>
-        </HashRouter>
+        <div className="relative min-h-screen w-full bg-brand-900 text-white font-sans selection:bg-blue-500/30">
+            <FlowField config={config} />
+            <main className="relative z-10 flex flex-col">
+                <section id="home" className="min-h-screen" aria-label="Home">
+                    <Home config={config} onConfigChange={handleConfigChange} onPostProcessChange={handlePostProcessChange} onColorModeChange={handleColorModeChange} onToggleChange={handleToggleChange} onLoadConfig={setConfig} />
+                </section>
+                <section id="projects" aria-label="Projects"><Projects /></section>
+                <section id="about" aria-label="About"><About /></section>
+                <section id="work" aria-label="Work History"><WorkHistory /></section>
+            </main>
+        </div>
         </PanelMaskProvider>
     );
 };

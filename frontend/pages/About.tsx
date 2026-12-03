@@ -1,55 +1,40 @@
 import React from 'react';
 import { usePanelRegistration } from '../PanelMaskContext.tsx';
 import './About.css';
+import resumeUrl from '../static/resume.pdf?url';
+
+const technologies = ['C', 'C#', 'C++', 'Python', 'Java', 'JavaScript', 'SQL', 'Next.js', 'React', 'React Hook Form', 'Zod', 'Tailwind CSS', 'Google Cloud', 'REST APIs', 'Appwrite', 'Plaid', 'Git', 'Docker', 'Power BI', 'Snowflake'];
 
 const About: React.FC = () => {
     const panelRef = usePanelRegistration();
     return (
         <div className="about-page">
             <div ref={panelRef} className="about-panel">
-
-                {/* Profile Image */}
-                <div className="about-profile-section">
-                    <div className="about-profile-frame">
-                        <div className="about-profile-overlay"></div>
-                        <img
-                            src="https://picsum.photos/seed/profile/800/800"
-                            alt="Profile"
-                            className="about-profile-image"
-                        />
-                    </div>
-                </div>
-
-                {/* Bio Content */}
                 <div className="about-bio-section">
-                    <h1 className="about-heading">About Me</h1>
-
-                    <p>
-                        Hello! I'm a creative developer with a passion for bridging the gap between design and engineering.
-                        I specialize in building highly interactive, performant, and visually engaging web applications.
-                    </p>
-
-                    <p>
-                        My journey started with a fascination for generative art and creative coding. I love exploring how
-                        mathematics, physics, and code can come together to create organic, fluid experiences—much like the
-                        flow field running in the background of this site.
-                    </p>
-
-                    <p>
-                        When I'm not writing code, you can usually find me exploring new rendering techniques, contributing
-                        to open-source projects, or trying to brew the perfect cup of coffee.
-                    </p>
-
+                    <h2 className="about-heading">About Me</h2>
+                    <p>I'm Prithviraaj Paramasivam Balachandar, a Sydney-based Computer Science graduate from UNSW and a graduate in the NSW Government Graduate Program.</p>
+                    <p>My work spans AI automation, cloud infrastructure, data platforms and full-stack development. In government, I've contributed to automation, AI governance, accessible digital design and data visualisation.</p>
                     <div className="about-tech-divider">
-                        <h3 className="about-tech-heading">Core Technologies</h3>
+                        <h3 className="about-tech-heading">Education</h3>
+                        <p>Bachelor of Science, Computer Science<br />University of New South Wales</p>
+                    </div>
+                    <div className="about-tech-divider">
+                        <h3 className="about-tech-heading">Award</h3>
+                        <p>ForgeHACK 2024 Foundation Award, awarded by Atlassian.</p>
+                    </div>
+                    <div className="about-tech-divider">
+                        <h3 className="about-tech-heading">Skills & Technologies</h3>
                         <div className="about-tech-tags">
-                            {['TypeScript', 'React', 'Three.js', 'WebGL', 'Tailwind CSS', 'Node.js', 'Python'].map(tech => (
-                                <span key={tech} className="about-tech-tag">{tech}</span>
-                            ))}
+                            {technologies.map(tech => <span key={tech} className="about-tech-tag">{tech}</span>)}
                         </div>
                     </div>
+                    <div className="about-links">
+                        <a href="https://github.com/prith82003">GitHub</a>
+                        <a href="https://www.linkedin.com/in/Prithviraaj">LinkedIn</a>
+                        <a href="mailto:prithvi82003@gmail.com">Email</a>
+                        <a href={resumeUrl} download="Prithviraaj-Resume.pdf">Download résumé</a>
+                    </div>
                 </div>
-
             </div>
         </div>
     );

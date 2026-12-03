@@ -4,75 +4,59 @@ import './Projects.css';
 
 const projects = [
     {
-        id: 1,
-        title: 'Quantum Renderer',
-        description: 'A WebGL-based rendering engine capable of simulating quantum wave functions in real-time.',
-        image: 'https://picsum.photos/seed/proj1/600/400',
-        tags: ['WebGL', 'TypeScript', 'Physics']
+        title: 'Enterprise Document Automation',
+        context: 'DCCEEW · NSW Government',
+        description: 'Built a Python orchestration pipeline for large-scale extraction across approximately 2,000 SharePoint Word documents, combining Power Automate and Copilot Studio with concurrent processing, checkpointing and error isolation.',
+        tags: ['Python', 'Power Automate', 'Copilot Studio', 'SharePoint']
     },
     {
-        id: 2,
-        title: 'Neural Interface UI',
-        description: 'Experimental user interface designed for high-bandwidth brain-computer interfaces.',
-        image: 'https://picsum.photos/seed/proj2/600/400',
-        tags: ['React', 'Framer Motion', 'UX']
+        title: 'Data Dashboard & Snowflake Proof of Concept',
+        context: 'Department of Customer Service · NSW Government',
+        description: 'Developed a Power BI dashboard connected to a Snowflake proof-of-concept database, creating views and synthetic data to support the dashboard.',
+        tags: ['Power BI', 'Snowflake', 'Data Visualisation']
     },
     {
-        id: 3,
-        title: 'Echo Protocol',
-        description: 'Decentralized, end-to-end encrypted messaging platform with zero-knowledge proofs.',
-        image: 'https://picsum.photos/seed/proj3/600/400',
-        tags: ['Cryptography', 'Node.js', 'WebRTC']
+        title: 'Autonomous Job Application Agent',
+        context: 'JobGen',
+        description: 'Built an AI agent to streamline applications across Seek and Workday, integrating the JobGen API and deploying the system on Google Cloud with Docker.',
+        tags: ['Python', 'Playwright', 'Claude', 'Google Cloud', 'Docker']
     },
     {
-        id: 4,
-        title: 'Stellar Cartography',
-        description: 'Interactive 3D map of the local stellar neighborhood using data from the Gaia mission.',
-        image: 'https://picsum.photos/seed/proj4/600/400',
-        tags: ['Three.js', 'Data Viz', 'API']
+        title: 'Algothon Submission Automation',
+        context: 'UNSW FinTech',
+        description: 'Automated submission downloads and grading for the society’s flagship trading competition using Python and Google Cloud APIs.',
+        tags: ['Python', 'Google Cloud', 'Automation']
     }
 ];
 
-type Project = typeof projects[0];
+type Project = typeof projects[number];
 
 const ProjectCard: React.FC<{ project: Project }> = ({ project }) => {
     const cardRef = usePanelRegistration();
     return (
-        <div ref={cardRef} className="project-card">
-            <div className="project-card-image-wrapper">
-                <img
-                    src={project.image}
-                    alt={project.title}
-                    className="project-card-image"
-                />
-            </div>
+        <article ref={cardRef} className="project-card">
             <div className="project-card-body">
+                <p className="project-card-context">{project.context}</p>
                 <h3 className="project-card-title">{project.title}</h3>
                 <p className="project-card-description">{project.description}</p>
                 <div className="project-card-tags">
-                    {project.tags.map(tag => (
-                        <span key={tag} className="project-tag">{tag}</span>
-                    ))}
+                    {project.tags.map(tag => <span key={tag} className="project-tag">{tag}</span>)}
                 </div>
             </div>
-        </div>
+        </article>
     );
 };
 
-const Projects: React.FC = () => {
-    return (
-        <div className="projects-page">
-            <div className="projects-header">
-                <h1 className="projects-heading">Selected Projects</h1>
-                <p className="projects-subtitle">
-                    A collection of my recent work focusing on performance, interactivity, and cutting-edge web technologies.
-                </p>
-            </div>
-            <div className="projects-grid">
-                {projects.map(project => <ProjectCard key={project.id} project={project} />)}
-            </div>
+const Projects: React.FC = () => (
+    <div className="projects-page">
+        <div className="projects-header">
+            <h2 className="projects-heading">Selected Projects</h2>
+            <p className="projects-subtitle">Selected work across automation, AI and data platforms.</p>
         </div>
-    );
-};
+        <div className="projects-grid">
+            {projects.map(project => <ProjectCard key={project.title} project={project} />)}
+        </div>
+    </div>
+);
 
 export default Projects;

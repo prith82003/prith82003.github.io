@@ -1,6 +1,5 @@
 import React, { useRef, useEffect } from 'react';
 import { FlowConfig } from '../types.ts';
-import { usePanelMask } from '../PanelMaskContext.tsx';
 
 interface FlowFieldProps {
     config: FlowConfig;
@@ -29,31 +28,32 @@ for (let k = 0; k < PARTICLE_COUNT; k++) {
 // 360 pre-built hsl strings — no template literals in the hot path
 const hueColors = Array.from({ length: 360 }, (_, h) => `hsl(${h}, 80%, 60%)`);
 
-// Border-radius of all glass panels (1rem at default font size).
-const PANEL_RADIUS = 16;
-
 // ── Component ─────────────────────────────────────────────────────────────────
 
 const FlowField: React.FC<FlowFieldProps> = ({ config }) => {
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const configRef = useRef<FlowConfig>(config);
-    const { panelElementsRef } = usePanelMask();
-
     useEffect(() => {
         configRef.current = config;
     }, [config]);
 
     useEffect(() => {
-        if (!canvasRef.current) return;
-        // Blur is a CSS-level effect applied to the whole canvas element.
-        // Bloom is handled inside the render loop via ctx.filter + screen blend.
-        // blur-after is CSS-level so it applies to the fully-composited frame.
-        // blur-before is handled inside the RAF loop via ctx.filter on drawImage.
-        canvasRef.current.style.filter =
-            config.blur && !config.blurBefore && config.blurStrength > 0
-                ? `blur(${config.blurStrength}px)`
-                : 'none';
-    }, [config.blur, config.blurStrength, config.blurBefore]);
+        const updateBlur = () => {
+            const canvas = canvasRef.current;
+            const home = document.getElementById('home');
+            if (!canvas || !home) return;
+            const progress = Math.min(1, Math.max(0, window.scrollY / Math.max(1, home.offsetHeight * 0.7)));
+            const configuredBlur = config.blur && !config.blurBefore ? config.blurStrength : 0;
+            canvas.style.filter = `blur(${configuredBlur + progress * config.scrollBlur}px)`;
+        };
+        updateBlur();
+        window.addEventListener('scroll', updateBlur, { passive: true });
+        window.addEventListener('resize', updateBlur);
+        return () => {
+            window.removeEventListener('scroll', updateBlur);
+            window.removeEventListener('resize', updateBlur);
+        };
+    }, [config.blur, config.blurStrength, config.blurBefore, config.scrollBlur]);
 
     useEffect(() => {
         const canvas = canvasRef.current;
@@ -63,12 +63,17 @@ const FlowField: React.FC<FlowFieldProps> = ({ config }) => {
         const ctx = canvas.getContext('2d', { alpha: false });
         if (!ctx) return;
 
-        // Trail canvas: alpha:true, 1x DPR. Particles draw here; trails fade via
-        // destination-out (alpha decay toward 0). Composited onto main canvas each frame.
-        // Trails stored as colored + alpha — they decay to transparent, never towards grey.
+        // Alternate between two trail layers. Each layer is faded normally, then
+        // blended out and cleared before reuse so quantized pixels cannot persist.
         const trailCanvas = document.createElement('canvas');
-        const trailCtx = trailCanvas.getContext('2d', { alpha: true });
-        if (!trailCtx) return;
+        const combinedCtx = trailCanvas.getContext('2d');
+        const trailLayers = [document.createElement('canvas'), document.createElement('canvas')];
+        const contexts = trailLayers.map(layer => layer.getContext('2d'));
+        if (!combinedCtx || !contexts[0] || !contexts[1]) return;
+        const trailContexts = contexts as [CanvasRenderingContext2D, CanvasRenderingContext2D];
+        const TRAIL_LAYER_FRAMES = 120;
+        let activeLayer = 0;
+        let layerFrame = 0;
 
         let animationFrameId: number;
 
@@ -86,6 +91,8 @@ const FlowField: React.FC<FlowFieldProps> = ({ config }) => {
         let fieldOffsetX     = 0;
         let fieldOffsetY     = 0;
         let hueSliderOffset  = 0;
+        const timeline = document.querySelector<HTMLElement>('.work-timeline');
+        let lastTimelineHue = -1;
 
         let vignetteGradient: CanvasGradient | null = null;
         let scanlinePattern: CanvasPattern | null = null;
@@ -128,6 +135,12 @@ const FlowField: React.FC<FlowFieldProps> = ({ config }) => {
             // Resizing clears the trail canvas (all pixels become transparent α=0), which is correct.
             trailCanvas.width  = width;
             trailCanvas.height = height;
+            for (const layer of trailLayers) {
+                layer.width = width;
+                layer.height = height;
+            }
+            activeLayer = 0;
+            layerFrame = 0;
 
             // Vignette: radial gradient from transparent centre to opaque black at corners.
             const cx = width / 2, cy = height / 2;
@@ -155,25 +168,29 @@ const FlowField: React.FC<FlowFieldProps> = ({ config }) => {
 
             const cfg = configRef.current;
 
-            // ── Fade existing trails ──────────────────────────────────────────
-            // destination-out reduces trail alpha each frame:
-            //   α_out = α_dst × (1 − trailOpacity)
-            // Trails decay to fully transparent — not towards any grey target.
-            // The single-canvas source-over fill approach suffered an 8-bit integer
-            // rounding trap: (1−t)×N rounds back to N for all N ≤ 0.5/t, leaving
-            // permanent residuals. destination-out has no such trap: alpha converges
-            // to 0 because the formula has no non-zero floor.
-            trailCtx.globalCompositeOperation = 'destination-out';
-            trailCtx.globalAlpha = cfg.trailOpacity;
-            trailCtx.fillStyle   = 'rgba(0,0,0,1)';
-            trailCtx.fillRect(0, 0, width, height);
-            trailCtx.globalCompositeOperation = 'source-over';
+            // Fade both layers; the older layer also fades out during composition.
+            for (const layerCtx of trailContexts) {
+                layerCtx.globalCompositeOperation = 'destination-out';
+                layerCtx.globalAlpha = cfg.trailOpacity;
+                layerCtx.fillStyle = '#000';
+                layerCtx.fillRect(0, 0, width, height);
+                layerCtx.globalCompositeOperation = 'source-over';
+            }
+            const trailCtx = trailContexts[activeLayer];
 
             // ── Draw new particle segments onto trail canvas ──────────────────
             trailCtx.lineWidth = 1.5;
 
             time            += 1;
             hueSliderOffset  = (hueSliderOffset + cfg.hueSliderSpeed) % 360;
+            // Match the centre of the field's current hue range without sampling pixels.
+            const timelineHue = Math.round((cfg.colorMode === 'slider'
+                ? hueSliderOffset + cfg.hueSpread / 2
+                : (cfg.hueStart + cfg.hueEnd) / 2) % 360);
+            if (timeline && timelineHue !== lastTimelineHue) {
+                timeline.style.setProperty('--flow-hue', String(timelineHue));
+                lastTimelineHue = timelineHue;
+            }
             // fieldOffsetX = (fieldOffsetX + cfg.driftX) % FIELD_PERIOD;
             // fieldOffsetY = (fieldOffsetY + cfg.driftY) % FIELD_PERIOD;
 
@@ -250,53 +267,25 @@ const FlowField: React.FC<FlowFieldProps> = ({ config }) => {
                 positions[i * 2 + 1] = newY;
             }
 
+            // The inactive layer reaches zero opacity before it is cleared and
+            // reused. This bounds trail lifetime even at the lowest fade setting.
+            combinedCtx.clearRect(0, 0, width, height);
+            combinedCtx.globalAlpha = 1 - layerFrame / TRAIL_LAYER_FRAMES;
+            combinedCtx.drawImage(trailLayers[1 - activeLayer], 0, 0);
+            combinedCtx.globalAlpha = 1;
+            combinedCtx.drawImage(trailLayers[activeLayer], 0, 0);
+            layerFrame++;
+            if (layerFrame >= TRAIL_LAYER_FRAMES) {
+                activeLayer = 1 - activeLayer;
+                layerFrame = 0;
+                trailContexts[activeLayer].clearRect(0, 0, width, height);
+            }
+
             // ── Composite onto main canvas ────────────────────────────────────
             ctx.globalAlpha = 1;
             ctx.globalCompositeOperation = 'source-over';
             ctx.fillStyle = '#050505';
             ctx.fillRect(0, 0, width, height);
-
-            // Background reveal: draw a blurred + dimmed version of the flow field
-            // across the entire canvas so the field bleeds through the dark background.
-            if (cfg.backgroundReveal) {
-                if (cfg.bgBlur > 0) ctx.filter = `blur(${cfg.bgBlur}px)`;
-                ctx.globalAlpha = cfg.bgDim;
-                ctx.drawImage(trailCanvas, 0, 0, width, height);
-                ctx.filter = 'none';
-                ctx.globalAlpha = 1;
-            }
-
-            // Bail out if no panels are registered yet — canvas stays solid #050505.
-            // This prevents unblurred particles flashing during the brief gap between
-            // route mount and panel useEffect registration.
-            const panels = panelElementsRef.current;
-            if (panels.size === 0) {
-                animationFrameId = requestAnimationFrame(render);
-                return;
-            }
-
-            // Read getBoundingClientRect() fresh every frame directly from the DOM
-            // elements — always pixel-accurate regardless of layout shifts or scroll.
-            const rects = Array.from(panels).map(el => el.getBoundingClientRect());
-            ctx.save();
-            ctx.beginPath();
-            for (const r of rects) {
-                const rad = Math.min(PANEL_RADIUS, r.width / 2, r.height / 2);
-                ctx.moveTo(r.left + rad, r.top);
-                ctx.arcTo(r.left + r.width, r.top,            r.left + r.width, r.top + r.height, rad);
-                ctx.arcTo(r.left + r.width, r.top + r.height, r.left,           r.top + r.height, rad);
-                ctx.arcTo(r.left,           r.top + r.height, r.left,           r.top,            rad);
-                ctx.arcTo(r.left,           r.top,            r.left + r.width, r.top,            rad);
-                ctx.closePath();
-            }
-            ctx.clip();
-
-            // Inside the panel clip, reset to solid dark so the blurred background
-            // reveal doesn't bleed through — panels get the clear unblurred field.
-            if (cfg.backgroundReveal) {
-                ctx.fillStyle = '#050505';
-                ctx.fillRect(0, 0, width, height);
-            }
 
             // blur-before: blurs the trail source so primary effects operate on soft trails.
             if (cfg.blur && cfg.blurBefore && cfg.blurStrength > 0) {
@@ -382,8 +371,6 @@ const FlowField: React.FC<FlowFieldProps> = ({ config }) => {
                 ctx.fillRect(0, 0, width, height);
             }
 
-            ctx.restore();
-
             animationFrameId = requestAnimationFrame(render);
         };
 
@@ -393,6 +380,7 @@ const FlowField: React.FC<FlowFieldProps> = ({ config }) => {
 
         return () => {
             window.removeEventListener('resize', resizeCanvas);
+            timeline?.style.removeProperty('--flow-hue');
             cancelAnimationFrame(animationFrameId);
         };
     }, []);
